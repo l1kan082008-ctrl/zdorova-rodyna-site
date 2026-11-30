@@ -6,6 +6,7 @@ import ts from "typescript";
 import { types } from "@neondatabase/serverless";
 import { generateBookingReference } from "../lib/bookingReference.ts";
 
+let bookingEditModule;
 function load(path, overrides = {}) {
   const source = readFileSync(new URL(path, import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(source, {
@@ -15,6 +16,8 @@ function load(path, overrides = {}) {
   new Function("require", "module", "exports", outputText)((name) => {
     for (const [suffix, value] of Object.entries(overrides)) if (name.endsWith(suffix)) return value;
     if (name.endsWith("bookingDetails")) return load("../lib/bookingDetails.ts");
+    if (name.endsWith("adminBookingEdit")) return bookingEditModule ??= load("../lib/adminBookingEdit.ts");
+    if (name.endsWith("requestBody")) return load("../lib/requestBody.ts");
     if (name.endsWith("bookingReference")) return { generateBookingReference };
     if (name.endsWith("initializeOnce")) return load("../lib/initializeOnce.ts");
     if (name.endsWith("bookingDateTime")) return load("../app/admin/bookings/bookingDateTime.ts");
@@ -225,7 +228,7 @@ test("storage counts beyond 250 and fetches full personal data for only the sele
     assert.equal(result.totalPages, 13);
     assert.equal(result.bookings.length, 1);
     assert.equal(result.stats.categories.find(({ id }) => id === "laboratory").count, 1);
-    const summaryQuery = fixture.queries.find(({ sql }) => /SELECT id, service, doctor, comment, source, status, created_at/u.test(sql));
+    const summaryQuery = fixture.queries.find(({ sql }) => /SELECT id, service, doctor, comment, source,/u.test(sql));
     assert.ok(summaryQuery);
     assert.doesNotMatch(summaryQuery.sql, /patient_name|phone|consent|LIMIT/u);
     const contactQuery = fixture.queries.find(({ sql }) => /WHERE id IN/u.test(sql));
@@ -311,4 +314,97 @@ test("PATCH authenticates unanswered calls, rejects unknown statuses and preserv
   assert.equal((await patch("closed")).status, 200);
   assert.deepEqual(updates, [{ id: "test-only", status: "no_answer" }, { id: "test-only", status: "closed" }]);
   assert.equal((await patch("no_answer", "missing")).status, 404);
+});
+
+async function editFixture(context, values = {}) {
+  const { sqlite, store } = isolatedStore();
+  context.after(() => sqlite.close());
+  const { id } = await store.createBooking({
+    patientName: "Тестова заявка", phone: "+380000000001", source: "callback",
+    service: "Зворотний дзвінок", doctor: "", comment: "  Після 15:00\r\n\r\nУ робочі дні. ", consentVersion: "test", ...values,
+  });
+  const read = async () => (await store.listAdminBookings(query(), catalog)).bookings[0];
+  let authorized = true;
+  const route = load("../app/api/admin/bookings/route.ts", {
+    adminAuth: {
+      isAuthorizedAdmin: async () => authorized,
+      unauthorizedAdminResponse: () => new Response(null, { status: 401 }),
+    },
+    bookingStore: store,
+    priceStore: { listManagedPriceItems: async () => catalog },
+  });
+  const patch = (body) => route.PATCH(new Request("https://example.invalid/api/admin/bookings", {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ...body }),
+  }));
+  return { id, store, read, patch, signOut: () => { authorized = false; } };
+}
+
+test("reclassifying a callback preserves contact details, the original note and independent status updates", async (t) => {
+  const { store, read, patch } = await editFixture(t);
+  const before = await read();
+  assert.equal(before.category, "callback");
+  assert.equal((await patch({ status: "contacted" })).status, 200);
+  const response = await patch({ revision: before.editRevision, edit: { category: "mri" } });
+  assert.equal(response.status, 200);
+  const edited = await read();
+  assert.deepEqual(edited, {
+    ...before, category: "mri", categoryOverride: "mri", editRevision: before.editRevision + 1, status: "contacted",
+  });
+  const filtered = await store.listAdminBookings(query("category=mri"), catalog);
+  assert.deepEqual(filtered.bookings.map(({ id }) => id), [before.id]);
+  assert.equal(filtered.stats.total, 1);
+  assert.equal(filtered.stats.categories.find(({ id }) => id === "mri").count, 1);
+  assert.equal((await store.listAdminBookings(query("category=callback"), catalog)).total, 0);
+  assert.deepEqual(await store.listPopularBookingServices(), []);
+});
+
+test("reclassification keeps the submitted study, amount, doctor and branch, and a same-category save is a no-op", async (t) => {
+  const location = "м. Рівне, вул. Тестова, 1";
+  const { store, read, patch } = await editFixture(t, {
+    source: "contacts", service: "КТ головного мозку", doctor: "Тестовий лікар", comment: formatBookingComment({
+      locationComment: "Бажане відділення: " + location + ".", studies: "КТ головного мозку", total: "900", comment: "Передзвонити",
+    }),
+  });
+  const before = await read();
+  assert.equal(before.category, "ct");
+  assert.equal((await patch({ revision: before.editRevision, edit: { category: "ct" } })).status, 200);
+  assert.deepEqual(await read(), before);
+  assert.equal((await patch({ revision: before.editRevision, edit: { category: "mri" } })).status, 200);
+  const edited = await read();
+  assert.deepEqual(edited, { ...before, category: "mri", categoryOverride: "mri", editRevision: before.editRevision + 1 });
+  assert.deepEqual(await store.listPopularBookingServices(), [{ service: before.service, count: 1 }]);
+  assert.equal((await patch({ revision: edited.editRevision, edit: { category: "mri" } })).status, 200);
+  assert.deepEqual(await read(), edited);
+  assert.equal((await patch({ revision: before.editRevision, edit: { category: "mri" } })).status, 409);
+});
+
+test("two administrators editing the same revision cannot overwrite one another", async (t) => {
+  const { read, patch } = await editFixture(t);
+  const before = await read();
+  const edits = [{ category: "mri" }, { category: "ct" }];
+  const results = await Promise.all(edits.map(edit => patch({ revision: 0, edit })));
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+  const saved = await read();
+  const winner = edits[results.findIndex(result => result.status === 200)];
+  assert.equal(saved.category, winner.category);
+  assert.equal(saved.comment, before.comment);
+  assert.equal(saved.editRevision, 1);
+});
+
+test("the category endpoint rejects every other editable field even with valid values, and requires an admin session", async (t) => {
+  const { read, patch, signOut } = await editFixture(t);
+  const before = await read();
+  for (const edit of [
+    { category: "invalid" }, {}, null,
+    { category: "mri", phone: "+380000000002" }, { category: "mri", patientName: "Тестове ім’я" },
+    { category: "mri", note: "Новий коментар" }, { category: "mri", comment: "" },
+    { category: "mri", priceItemId: "official-258-001" }, { category: "mri", priceItemId: null },
+    { category: "mri", service: "МРТ головного мозку" }, { category: "mri", status: "confirmed" },
+  ]) {
+    assert.equal((await patch({ revision: 0, edit })).status, 400, JSON.stringify(edit));
+  }
+  assert.equal((await patch({ id: "missing", revision: 0, edit: { category: "ct" } })).status, 404);
+  signOut();
+  assert.equal((await patch({ revision: 0, edit: { category: "ct" } })).status, 401);
+  assert.deepEqual(await read(), before);
 });

@@ -29,6 +29,8 @@ export const bookings = sqliteTable("bookings", {
   doctor: text("doctor").notNull().default(""),
   comment: text("comment").notNull().default(""),
   source: text("source").notNull().default("legacy"),
+  categoryOverride: text("category_override"),
+  editRevision: integer("edit_revision").notNull().default(0),
   consentVersion: text("consent_version").notNull().default(""),
   consentAt: text("consent_at").notNull().default(""),
   retentionUntil: text("retention_until").notNull().default(""),

@@ -3,10 +3,12 @@ import { initializeOnce } from "@/lib/initializeOnce";
 import { parseBookingDetails } from "@/lib/bookingDetails";
 import { generateBookingReference } from "@/lib/bookingReference";
 import {
+  getBookingCategory,
   selectAdminBookings,
   type AdminBookingQuery,
   type AdminBookingsResponse,
   type BookingCategoryPrice,
+  type BookingCategory,
   type BookingSummary,
 } from "@/lib/adminBookingStatistics";
 
@@ -27,6 +29,8 @@ export type Booking = {
   doctor: string;
   comment: string;
   source: string;
+  categoryOverride: BookingCategory | null;
+  editRevision: number;
   consentVersion: string;
   consentAt: string;
   retentionUntil: string;
@@ -43,6 +47,8 @@ type BookingRow = {
   doctor: string;
   comment: string;
   source: string;
+  category_override: BookingCategory | null;
+  edit_revision: number;
   consent_version: string;
   consent_at: string;
   retention_until: string;
@@ -60,6 +66,8 @@ const createBookingsTable = `
     doctor TEXT NOT NULL DEFAULT '',
     comment TEXT NOT NULL DEFAULT '',
     source TEXT NOT NULL DEFAULT 'legacy',
+    category_override TEXT,
+    edit_revision INTEGER NOT NULL DEFAULT 0,
     consent_version TEXT NOT NULL DEFAULT '',
     consent_at TEXT NOT NULL DEFAULT '',
     retention_until TEXT NOT NULL DEFAULT '',
@@ -96,6 +104,19 @@ async function initializeBookingsTable() {
       "ALTER TABLE bookings ADD COLUMN retention_until TEXT NOT NULL DEFAULT ''",
     ).run();
   }
+  for (const [name, statement] of [
+    ["category_override", "ALTER TABLE bookings ADD COLUMN category_override TEXT"],
+    ["edit_revision", "ALTER TABLE bookings ADD COLUMN edit_revision INTEGER NOT NULL DEFAULT 0"],
+  ]) {
+    if (names.has(name)) continue;
+    try {
+      await env.DB.prepare(statement).run();
+    } catch (error) {
+      // Another instance may have migrated the production table concurrently.
+      const current = await env.DB.prepare("PRAGMA table_info(bookings)").all<{ name: string }>();
+      if (!current.results.some(column => column.name === name)) throw error;
+    }
+  }
   await env.DB.prepare(
     "CREATE INDEX IF NOT EXISTS bookings_created_at_idx ON bookings (created_at DESC)",
   ).run();
@@ -126,6 +147,8 @@ function toBooking(row: BookingRow): Booking {
     doctor: row.doctor,
     comment: row.comment,
     source: row.source,
+    categoryOverride: row.category_override,
+    editRevision: row.edit_revision,
     consentVersion: row.consent_version,
     consentAt: row.consent_at,
     retentionUntil: row.retention_until,
@@ -180,7 +203,7 @@ export async function listBookings() {
   await ensureBookingsTable();
   const result = await env.DB.prepare(
     `SELECT id, reference, patient_name, phone, service, doctor, comment,
-            source, consent_version, consent_at, retention_until, status, created_at
+            source, category_override, edit_revision, consent_version, consent_at, retention_until, status, created_at
      FROM bookings
      ORDER BY created_at DESC
      LIMIT 250`,
@@ -206,11 +229,11 @@ export async function listAdminBookings(
   // Counts must cover every retained request, not the old 250-card limit.
   // Keep contact and consent fields out of the statistics dataset.
   const summary = await env.DB.prepare(
-    `SELECT id, service, doctor, comment, source, status, created_at
+    `SELECT id, service, doctor, comment, source, category_override, edit_revision, status, created_at
      FROM bookings`,
-  ).all<Pick<BookingRow, "id" | "service" | "doctor" | "comment" | "source" | "status" | "created_at">>();
-  const records: BookingSummary[] = summary.results.map(({ created_at, ...row }) => ({
-    ...row, createdAt: created_at,
+  ).all<Pick<BookingRow, "id" | "service" | "doctor" | "comment" | "source" | "category_override" | "edit_revision" | "status" | "created_at">>();
+  const records = summary.results.map(({ created_at, category_override, edit_revision, ...row }) => ({
+    ...row, createdAt: created_at, categoryOverride: category_override, editRevision: edit_revision,
   }));
 
   let searchMatches: Set<string> | undefined;
@@ -230,15 +253,17 @@ export async function listAdminBookings(
   const ids = selection.bookings.map(({ id }) => id);
   const page = await env.DB.prepare(
     `SELECT id, reference, patient_name, phone, service, doctor, comment,
-            source, consent_version, consent_at, retention_until, status, created_at
+            source, category_override, edit_revision, consent_version, consent_at, retention_until, status, created_at
      FROM bookings WHERE id IN (${ids.map(() => "?").join(", ")})`,
   ).bind(...ids).all<BookingRow>();
   const rows = new Map(page.results.map((row) => [row.id, row]));
   return {
     ...selection,
-    bookings: selection.bookings.flatMap(({ id, category }) => {
+    bookings: selection.bookings.flatMap(({ id, category, categoryOverride, editRevision }) => {
       const row = rows.get(id);
-      return row ? [{ ...toBooking(row), category }] : [];
+      // The revision must describe the category seen by the admin, even if it
+      // changed between the summary query and this page's contact-data query.
+      return row ? [{ ...toBooking(row), category, categoryOverride, editRevision }] : [];
     }),
   };
 }
@@ -290,6 +315,24 @@ export async function updateBookingStatus(id: string, status: BookingStatus) {
     .run();
 
   return result.meta.changes > 0;
+}
+
+export async function updateBookingCategory(id: string, revision: number, category: BookingCategory, catalog: BookingCategoryPrice[]) {
+  await ensureBookingsTable();
+  const current = await env.DB.prepare(
+    `SELECT id, service, doctor, comment, source, status, created_at AS "createdAt",
+            category_override AS "categoryOverride", edit_revision AS "editRevision"
+     FROM bookings WHERE id = ?`,
+  ).bind(id).first<BookingSummary & Pick<Booking, "editRevision">>();
+  if (!current) return "missing";
+  if (current.editRevision !== revision) return "conflict";
+  if (getBookingCategory(current, catalog) === category) return "updated";
+  const result = await env.DB.prepare(
+    `UPDATE bookings
+     SET category_override = ?, edit_revision = edit_revision + 1, updated_at = CURRENT_TIMESTAMP
+     WHERE id = ? AND edit_revision = ?`,
+  ).bind(category, id, revision).run();
+  return result.meta.changes ? "updated" : "conflict";
 }
 
 export async function deleteBooking(id: string) {

@@ -86,6 +86,29 @@ const newBooking = {
   comment: "", source: "contacts", consentVersion: "test",
 };
 
+test("pre-existing bookings migrate to editable records without changing their references", async (context) => {
+  const database = temporaryDatabase();
+  context.after(() => database.sqlite.close());
+  database.sqlite.exec(`CREATE TABLE bookings (
+    id TEXT PRIMARY KEY, reference TEXT UNIQUE, patient_name TEXT, phone TEXT, service TEXT,
+    doctor TEXT DEFAULT '', comment TEXT DEFAULT '', source TEXT DEFAULT 'legacy',
+    status TEXT DEFAULT 'new', created_at TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )`);
+  const id = insertBookingFixture(database, {
+    reference: "ZR-OLD-CALL", service: "Зворотний дзвінок", source: "callback", status: "no_answer",
+  });
+  const store = loadModule("../app/api/bookings/bookingStore.ts", database);
+  const [original] = await store.listBookings();
+  assert.equal(original.editRevision, 0);
+  assert.equal(original.categoryOverride, null);
+  await store.updateBookingCategory(id, original.editRevision, "mri", []);
+  const query = { category: "mri", q: "ZR-OLD-CALL", page: 1, pageSize: 25 };
+  const [edited] = (await store.listAdminBookings(query, [])).bookings;
+  assert.equal(edited.id, original.id);
+  assert.equal(edited.status, "no_answer");
+  assert.equal(edited.editRevision, 1);
+});
+
 test("concurrent bookings retry a colliding reference and both old and new numbers are searchable", async (context) => {
   const database = temporaryDatabase();
   context.after(() => database.sqlite.close());

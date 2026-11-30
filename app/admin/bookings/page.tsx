@@ -5,6 +5,8 @@ import { refreshNewBookingsCount } from "../NewBookingsBadge";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBookingDateTime } from "./bookingDateTime";
 import BookingDateRangePicker from "./BookingDateRangePicker";
+import BookingEditForm from "./BookingEditForm";
+import type { AdminBookingEdit } from "@/lib/adminBookingEdit";
 import { formatBookingRange, getBookingPresetRange, type BookingDateRange, type BookingPeriod } from "./bookingDateRange";
 import { parseBookingDetails } from "@/lib/bookingDetails";
 import { bookingCategoryLabels, bookingStatusLabels, bookingWorkflowStatuses, type BookingCategory, type AdminBooking, type AdminBookingsResponse } from "@/lib/adminBookingStatistics";
@@ -45,13 +47,23 @@ export default function BookingsAdminPage() {
   const [notice, setNotice] = useState("");
   const [pendingId, setPendingId] = useState("");
   const [expandedId, setExpandedId] = useState("");
+  const [editingBooking, setEditingBooking] = useState<AdminBooking | null>(null);
   const [statsOpen, setStatsOpen] = useState(true);
   const [pulseEnabled, setPulseEnabled] = useState(true);
   const [copyFeedback, setCopyFeedback] = useState<{ id: string; error: boolean; message: string } | null>(null);
   const copyRequestRef = useRef(0);
   const listHeadingRef = useRef<HTMLDivElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  const refreshOnCancel = useRef(false);
 
   useEffect(() => () => { copyRequestRef.current += 1; }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     if (!copyFeedback) return;
@@ -103,6 +115,12 @@ export default function BookingsAdminPage() {
   const loading = result?.key !== requestKey && !error;
 
   useEffect(() => {
+    if (!returnFocus.current || editingBooking || pendingId || loading) return;
+    returnFocus.current = false;
+    (editButtonRef.current ?? listHeadingRef.current)?.focus({ preventScroll: true });
+  }, [editingBooking, pendingId, loading]);
+
+  useEffect(() => {
     const controller = new AbortController();
     adminFetch(`/api/admin/bookings?${requestQuery}`, { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
@@ -131,6 +149,38 @@ export default function BookingsAdminPage() {
   const refreshBookings = () => {
     setRevision((value) => value + 1);
     refreshNewBookingsCount();
+  };
+
+  const closeEditor = (refresh = false, focusTrigger = true) => {
+    returnFocus.current = focusTrigger;
+    setEditingBooking(null);
+    if (refresh || refreshOnCancel.current) refreshBookings();
+    refreshOnCancel.current = false;
+  };
+
+  const saveEdit = async (booking: AdminBooking, edit: AdminBookingEdit) => {
+    setPendingId(booking.id); setMutationError(""); setNotice("");
+    try {
+      const response = await adminFetch("/api/admin/bookings", {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: booking.id, revision: booking.editRevision ?? 0, edit }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) {
+          refreshOnCancel.current = true;
+          throw new Error("Інший адміністратор уже змінив цю заявку. Скасуйте редагування та відкрийте оновлені дані.");
+        }
+        if (response.status === 404) {
+          closeEditor(true);
+          setMutationError(payload.error || "Заявку не знайдено.");
+          return;
+        }
+        throw new Error(payload.error || "Не вдалося зберегти зміни.");
+      }
+      setNotice(`Категорію заявки ${booking.reference} змінено.`);
+      closeEditor(true);
+    } finally { setPendingId(""); }
   };
 
   const mutateBooking = async (booking: AdminBooking, nextStatus?: BookingStatus) => {
@@ -183,7 +233,7 @@ export default function BookingsAdminPage() {
         </div>
       </section>
       <section className={styles.workspace} aria-labelledby="booking-list-heading" aria-busy={loading}>
-        <div className={styles.listHeading} ref={listHeadingRef}>
+        <div className={styles.listHeading} ref={listHeadingRef} tabIndex={-1}>
           <h2 id="booking-list-heading">Список заявок</h2>
           <div className={styles.listActions}>
             {hasFilters ? <button className="admin-ui-button" data-variant="ghost" type="button" onClick={resetFilters}>Скинути фільтри</button> : null}
@@ -198,7 +248,7 @@ export default function BookingsAdminPage() {
           <label><span>Категорія</span><select value={category} onChange={(event) => { setCategory(event.target.value as BookingCategory | ""); setPage(1); }}><option value="">Усі категорії</option>{categoryEntries.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <label><span>Статус</span><select value={status} onChange={(event) => { setStatus(event.target.value as BookingStatus | ""); setPage(1); }}><option value="">Усі статуси</option>{statusEntries.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         </div>
-        <p className={styles.srOnly} role="status">{loading ? "Завантажуємо заявки…" : current ? `Знайдено заявок: ${current.total}.` : ""} {notice}</p>
+        <p className={styles.srOnly} role="status">{loading ? "Завантажуємо заявки…" : current ? `Знайдено заявок: ${current.total}.` : ""}</p>
         {mutationError ? <p className={styles.error} role="alert">{mutationError}</p> : null}
         {error ? <div className={styles.empty} role="alert"><strong>Не вдалося завантажити заявки</strong><p>{error}</p><button type="button" className="admin-ui-button" data-variant="secondary" onClick={() => setRevision((value) => value + 1)}>Спробувати ще раз</button></div> : null}
         {loading && !current ? <div className={styles.empty}>Завантажуємо заявки та статистику…</div> : !error && current && current.bookings.length ? <>
@@ -208,8 +258,9 @@ export default function BookingsAdminPage() {
             const date = createdAt.dateTime ? new Date(createdAt.dateTime) : null;
             const details = parseBookingDetails(booking.comment);
             const open = expandedId === booking.id;
+            const editor = editingBooking?.id === booking.id ? editingBooking : null;
             const service = booking.doctor || (details.studies.length ? details.studies.join("; ") : booking.service);
-            const missingImagingPrice = !details.total && ["ct", "mri", "ultrasound"].includes(booking.category);
+            const missingImagingPrice = !booking.categoryOverride && !details.total && ["ct", "mri", "ultrasound"].includes(booking.category);
             const phone = localBookingPhone(booking.phone);
             return <li className={styles.item} key={booking.id} data-expanded={open} data-status={booking.status} data-category={booking.category}>
               <div className={styles.row}>
@@ -223,29 +274,35 @@ export default function BookingsAdminPage() {
                 </div>
                 <div className={styles.kind}><span>{bookingCategoryLabels[booking.category]}</span></div>
                 <div className={styles.service}>
-                  <span className={styles.serviceName} title={service}>{service || "Без уточнення"}</span>
+                  <span className={styles.serviceName} title={service}>{booking.categoryOverride && "У зверненні: "}{service || "Без уточнення"}</span>
                   {details.total ? <span className={styles.servicePrice}>Орієнтовно <strong>{details.total}</strong></span> : missingImagingPrice ? <span className={styles.priceUnavailable}>Вартість не збережена</span> : null}
                 </div>
                 <label className={styles.rowStatus}><span className={styles.srOnly}>Статус заявки {booking.reference}</span><select value={booking.status} data-status={booking.status} disabled={loading || Boolean(pendingId)} onChange={(event) => mutateBooking(booking, event.target.value as BookingStatus)}>{(booking.status === "closed" ? [...workflowStatusEntries, completedStatusEntry] : workflowStatusEntries).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
-                <button type="button" className={`admin-ui-icon-button ${styles.expand}`} data-variant="ghost" aria-label={`${open ? "Згорнути" : "Деталі заявки"} ${booking.reference}`} aria-expanded={open} aria-controls={`booking-${booking.id}`} onClick={() => setExpandedId(open ? "" : booking.id)}><Chevron open={open} /></button>
+                <button type="button" className={`admin-ui-icon-button ${styles.expand}`} data-variant="ghost" aria-label={`${open ? "Згорнути" : "Деталі заявки"} ${booking.reference}`} aria-expanded={open} aria-controls={`booking-${booking.id}`} disabled={Boolean(pendingId)} onClick={() => { if (editingBooking) closeEditor(false, false); setExpandedId(open ? "" : booking.id); }}><Chevron open={open} /></button>
               </div>
               {open ? <div className={styles.expanded} id={`booking-${booking.id}`}>
-                <div className={styles.detailHeading}><div><strong>{booking.patientName}</strong><span>{booking.reference} · {createdAt.label}</span></div><button type="button" className="admin-ui-button" data-variant="ghost" data-intent="danger" aria-label={`Видалити заявку ${booking.reference}`} aria-busy={pendingId === booking.id} disabled={loading || Boolean(pendingId)} onClick={() => mutateBooking(booking)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg>{pendingId === booking.id ? "Зберігаємо…" : "Видалити"}</button></div>
-                <dl className={styles.details}>
-                  <div><dt>Послуга</dt><dd>{booking.service || "Не вказано"}</dd></div>
+                <div className={styles.detailHeading}>
+                  <div><strong>{booking.patientName}</strong><span>{booking.reference} · {createdAt.label}</span></div>
+                  {!editor && <div className={styles.detailActions}>
+                    <button ref={editButtonRef} type="button" className="admin-ui-button" data-variant="secondary" disabled={loading || Boolean(pendingId)} onClick={() => setEditingBooking(booking)}>Змінити категорію</button>
+                    <button type="button" className="admin-ui-button" data-variant="ghost" data-intent="danger" aria-label={`Видалити заявку ${booking.reference}`} aria-busy={pendingId === booking.id} disabled={loading || Boolean(pendingId)} onClick={() => mutateBooking(booking)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg>{pendingId === booking.id ? "Зберігаємо…" : "Видалити"}</button>
+                  </div>}
+                </div>
+                {editor ? <BookingEditForm booking={editor} busy={Boolean(pendingId)} onCancel={() => closeEditor()} onSave={edit => saveEdit(editor, edit)} /> : <dl className={styles.details}>
+                  <div><dt>{booking.categoryOverride ? "Послуга у зверненні" : "Послуга"}</dt><dd>{booking.service || "Не вказано"}</dd></div>
                   {booking.doctor ? <div><dt>Лікар</dt><dd>{booking.doctor}</dd></div> : null}
                   {details.location ? <div><dt>Відділення</dt><dd>{details.location}</dd></div> : null}
                   {details.studies.length ? <div className={styles.studies}><dt>Обрані дослідження</dt><dd><ol>{details.studies.map((study, index) => <li key={`${index}-${study}`}>{study}</li>)}</ol></dd></div> : null}
-                  {details.total ? <div><dt>Орієнтовна сума</dt><dd className={styles.total}>{details.total}</dd></div> : missingImagingPrice ? <div><dt>Вартість</dt><dd className={styles.priceUnavailable}>Не збережена в заявці</dd></div> : null}
+                  {details.total ? <div><dt>{booking.categoryOverride ? "Орієнтовна сума у зверненні" : "Орієнтовна сума"}</dt><dd className={styles.total}>{details.total}</dd></div> : missingImagingPrice ? <div><dt>Вартість</dt><dd className={styles.priceUnavailable}>Не збережена в заявці</dd></div> : null}
                   {details.comment ? <div className={styles.comment}><dt>Коментар</dt><dd>{details.comment}</dd></div> : null}
-                </dl>
+                </dl>}
               </div> : null}
             </li>;
           })}</ol>
           <div className={styles.pagination}><span>{loading ? "Оновлюємо список…" : `${(current.page - 1) * current.pageSize + 1}–${Math.min(current.page * current.pageSize, current.total)} із ${countFormat.format(current.total)}`}</span><div><button type="button" className="admin-ui-button" data-variant="secondary" disabled={loading || current.page <= 1} onClick={() => goToPage(current.page - 1)}>Назад</button><span>{current.page} / {current.totalPages}</span><button type="button" className="admin-ui-button" data-variant="secondary" disabled={loading || current.page >= current.totalPages} onClick={() => goToPage(current.page + 1)}>Далі</button></div></div>
         </> : !error && current ? <div className={styles.empty}><strong>{loading ? "Оновлюємо список…" : hasFilters ? "За цими фільтрами заявок немає" : "За цей період заявок немає"}</strong><p>{hasFilters ? "Змініть пошук, категорію чи статус або скиньте фільтри." : "Оберіть інший період або оновіть список пізніше."}</p>{hasFilters ? <button type="button" className="admin-ui-button" data-variant="secondary" onClick={resetFilters}>Скинути фільтри</button> : null}</div> : null}
       </section>
-      <p className={copyFeedback ? styles.copyFeedback : styles.srOnly} role="status" aria-atomic="true" data-error={copyFeedback?.error}>{copyFeedback?.message ?? ""}</p>
+      <p className={copyFeedback || notice ? styles.copyFeedback : styles.srOnly} role="status" aria-atomic="true" data-error={copyFeedback?.error}>{copyFeedback?.message ?? notice}</p>
     </div>
   );
 }

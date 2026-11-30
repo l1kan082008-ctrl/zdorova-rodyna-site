@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   doctor TEXT NOT NULL DEFAULT '',
   comment TEXT NOT NULL DEFAULT '',
   source TEXT NOT NULL DEFAULT 'legacy',
+  category_override TEXT,
+  edit_revision INTEGER NOT NULL DEFAULT 0,
   consent_version TEXT NOT NULL DEFAULT '',
   consent_at TEXT NOT NULL DEFAULT '',
   retention_until TEXT NOT NULL DEFAULT '',
@@ -123,6 +125,9 @@ CREATE TABLE IF NOT EXISTS bookings (
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS category_override TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS edit_revision INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS admin_sessions (
   token_hash TEXT PRIMARY KEY,

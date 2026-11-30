@@ -33,7 +33,7 @@ export const bookingWorkflowStatuses = [
 export type BookingCategory = keyof typeof bookingCategoryLabels;
 export type BookingSummary = Pick<Booking, "id" | "service" | "doctor" | "comment" | "source" | "status"> &
   { createdAt: string | Date } &
-  Partial<Pick<Booking, "patientName" | "phone" | "reference">>;
+  Partial<Pick<Booking, "patientName" | "phone" | "reference" | "categoryOverride">>;
 export type BookingCategoryPrice = { name: string; category: string; aliases?: string[] };
 export type BookingStatistics = {
   total: number;
@@ -112,6 +112,9 @@ function createCategoryIndex(catalog: BookingCategoryPrice[]) {
 }
 
 function classifyBooking(booking: BookingSummary, catalog: Map<string, Set<BookingCategory>>): BookingCategory {
+  if (booking.categoryOverride && Object.hasOwn(bookingCategoryLabels, booking.categoryOverride)) {
+    return booking.categoryOverride;
+  }
   const service = normalize(booking.service);
   if (booking.source === "callback" || service === "зворотний дзвінок") return "callback";
   if (booking.source === "family-declaration" || service === "заявка на декларацію із сімейним лікарем") return "declaration";
