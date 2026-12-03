@@ -355,6 +355,12 @@ export function DoctorsDirectory({
         </div>
       </div>
 
+      {specialty === "group:cardiology" && (!city || city === "rivne") && (
+        <Link href="/services/cardiology" className={cityStyles.serviceLink}>
+          Консультація кардіолога у Рівному — вартість та запис
+        </Link>
+      )}
+
       {visibleDoctors.length ? (
         <div className={`doctors-directory doctors-directory-v2 is-mobile-view-${mobileView}`}>
           {visibleDoctors.map((doctor) => {

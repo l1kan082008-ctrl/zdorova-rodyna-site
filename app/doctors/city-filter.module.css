@@ -1,3 +1,13 @@
+.serviceLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 12px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .toolbar {
   --field-padding: 16px;
   display: grid;

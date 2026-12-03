@@ -13137,6 +13137,15 @@ body.calculator-is-open .site-header {
   gap: 8px;
 }
 
+.cardiology-consultation-address {
+  display: block;
+  width: fit-content;
+  margin-top: 6px;
+  color: var(--teal);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
 .cardiology-doctor-picker {
   position: relative;
   width: 100%;

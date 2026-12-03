@@ -53,8 +53,9 @@ const advantages = [
   },
   {
     icon: "heart",
-    title: "Діагностика серця",
-    text: "ЕКГ, ЕхоКГ та Холтер-моніторинг",
+    title: "Кардіолог у Рівному",
+    text: "Консультація, ЕКГ, УЗД серця та Холтер",
+    href: "/services/cardiology",
   },
   {
     icon: "lab",
@@ -379,18 +380,28 @@ export default async function Home() {
       </section>
 
       <section className="advantages" id="advantages" aria-label="Переваги центру">
-        {advantages.map((item) => (
-          <article className="advantage" key={item.title}>
-            <span className="advantage-icon" aria-hidden="true">
-              <LineIcon type={item.icon} />
-            </span>
-            <div>
-              <h2>{item.title}</h2>
-              <p>{item.text}</p>
-              {"extraText" in item && item.extraText ? <p>{item.extraText}</p> : null}
-            </div>
-          </article>
-        ))}
+        {advantages.map((item) => {
+          const content = (
+            <>
+              <span className="advantage-icon" aria-hidden="true">
+                <LineIcon type={item.icon} />
+              </span>
+              <div>
+                <h2>{item.title}</h2>
+                <p>{item.text}</p>
+                {item.extraText && <p>{item.extraText}</p>}
+              </div>
+            </>
+          );
+
+          return item.href ? (
+            <Link className="advantage" key={item.title} href={item.href}>
+              {content}
+            </Link>
+          ) : (
+            <article className="advantage" key={item.title}>{content}</article>
+          );
+        })}
       </section>
 
       <section className="services-section" id="services">

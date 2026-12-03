@@ -141,6 +141,14 @@ export async function generateMetadata(
     };
   }
 
+  if (slug === "cardiology") {
+    return {
+      title: "Кардіолог у Рівному — ціна консультації та запис | Здорова Родина",
+      description:
+        "Консультація кардіолога у Рівному на вул. Володимира Стельмаха, 18-М. Перегляньте вартість прийому, оберіть лікаря та запишіться онлайн або телефоном.",
+    };
+  }
+
   if (slug === "wart-removal") {
     return {
       title: `${service.title} — ціни та запис | Здорова Родина`,
@@ -373,9 +381,11 @@ export default async function ServiceDetailPage({
       </>
     );
   }
-  const relevantDoctors = isCardiology || isFamilyMedicine
-    ? await listDoctors()
-    : [];
+  const [relevantDoctors, cardiologyLocations] = await Promise.all([
+    isCardiology || isFamilyMedicine ? listDoctors() : [],
+    isCardiology ? listPublicLocations().catch(() => []) : [],
+  ]);
+  const consultationLocation = cardiologyLocations.find(location => location.id === "stelmakha-18m");
   const availableCardiologists = isCardiology
     ? relevantDoctors.filter(
         (doctor) =>
@@ -1257,7 +1267,17 @@ export default async function ServiceDetailPage({
                   <b className="cardiology-service-price">
                     {option.price} грн
                   </b>
-                  <small>{option.description}</small>
+                  <small>
+                    {option.description}
+                    {isConsultation && consultationLocation && (
+                      <Link
+                        className="cardiology-consultation-address"
+                        href={`/contacts?location=${encodeURIComponent(consultationLocation.id)}#locations`}
+                      >
+                        {consultationLocation.fullAddress}
+                      </Link>
+                    )}
+                  </small>
                   {isConsultation ? (
                     <details className="cardiology-doctor-picker">
                       <summary>

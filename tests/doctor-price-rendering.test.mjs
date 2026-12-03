@@ -204,13 +204,13 @@ const directoryDoctors = [
   { ...baseline, id: 'fixture-family-last', name: 'Іван Тестовий', specialty: 'Педіатр, сімейний лікар' },
   { ...baseline, id: 'fixture-new-specialty', name: 'Андрій Демонстраційний', specialty: 'Нейрохірург' },
 ];
-function renderDirectory(params) {
+function renderDirectory(params, city) {
   const previous = navigationParams;
   navigationParams = new URLSearchParams(params).toString();
   try {
     // Effects do not run during this render. Filtering must precede native
     // hash scrolling, rather than shorten the document after hydration.
-    return renderToStaticMarkup(React.createElement(DoctorsDirectory, { initialDoctors: directoryDoctors }));
+    return renderToStaticMarkup(React.createElement(DoctorsDirectory, { initialDoctors: directoryDoctors, city }));
   } finally {
     navigationParams = previous;
   }
@@ -235,6 +235,25 @@ test('directory applies category aliases and category IDs in the initial HTML, b
     assert.match(html, /<option[^>]*value="group:family"[^>]*selected=""/);
   }
   assert.deepEqual(directoryCardIds(renderDirectory({ specialty: 'Нейрохірург' })), ['fixture-new-specialty']);
+});
+
+test('directory links to cardiology in the initial results only for its relevant specialty and cities', () => {
+  const link = /<a\b[^>]*href="\/services\/cardiology"[^>]*>Консультація кардіолога у Рівному — вартість та запис<\/a>/g;
+  for (const specialty of ['group:cardiology', 'Кардіологія']) {
+    for (const city of [undefined, 'rivne', 'zviahel', 'kostopil']) {
+      const html = renderDirectory({ specialty }, city);
+      const matches = [...html.matchAll(link)];
+      if (!city || city === 'rivne') {
+        assert.equal(matches.length, 1);
+        assert.ok(matches[0].index < html.indexOf('<article'));
+      } else {
+        assert.equal(matches.length, 0);
+      }
+    }
+  }
+  for (const params of [{}, { specialty: 'group:family' }, { specialty: 'group:cardiology', search: 'Олена' }]) {
+    assert.equal([...renderDirectory(params).matchAll(link)].length, 0);
+  }
 });
 
 test('directory applies a name search immediately and search wins over a stale category', () => {
