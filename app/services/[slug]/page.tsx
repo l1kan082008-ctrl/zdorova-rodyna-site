@@ -141,6 +141,13 @@ export async function generateMetadata(
     };
   }
 
+  if (slug === "wart-removal") {
+    return {
+      title: `${service.title} — ціни та запис | Здорова Родина`,
+      description: service.lead,
+    };
+  }
+
   if (slug === "ultrasound") {
     return {
       title: "УЗД у Рівному та Звягелі — ціни | Здорова Родина",
@@ -246,8 +253,7 @@ export default async function ServiceDetailPage({
       "/prices?category=sampling&search=%D0%97%D0%B0%D0%B1%D1%96%D1%80%20%D0%BA%D1%80%D0%BE%D0%B2%D1%96%20%D0%B2%D0%B4%D0%BE%D0%BC%D0%B0%20%28%D0%BC.%20%D0%A0%D1%96%D0%B2%D0%BD%D0%B5%29#price-calculator",
     family:
       "/prices?category=medical&search=%D0%A1%D1%96%D0%BC%D0%B5%D0%B9%D0%BD%D0%B8%D0%B9%20%D0%BB%D1%96%D0%BA%D0%B0%D1%80#price-calculator",
-    "wart-removal":
-      "/prices?category=medical&search=%D0%92%D0%B8%D0%B4%D0%B0%D0%BB%D0%B5%D0%BD%D0%BD%D1%8F%20%D0%B1%D0%BE%D1%80%D0%BE%D0%B4%D0%B0%D0%B2%D0%BE%D0%BA#price-calculator",
+    "wart-removal": "#wart-removal-prices",
     "ear-piercing":
       "/prices?category=medical&search=%D0%9F%D1%80%D0%BE%D0%BA%D0%BE%D0%BB%20%D0%B2%D1%83%D1%88%D0%BE%D0%BA#price-calculator",
     dermoscopy:
@@ -287,14 +293,19 @@ export default async function ServiceDetailPage({
     const item = homeNurseCatalog.find(price => price.id === id);
     return item && item.isActive !== false && Number.isFinite(item.amount) && item.amount >= 0 ? [item] : [];
   });
-  const dermoscopyCatalog = isCinematicDermoscopy
+  const procedureCatalog = isCinematicDermoscopy || isCinematicWartRemoval
     ? process.env.NODE_ENV === "development" && !process.env.DATABASE_URL?.trim()
       ? catalogItems.map(proofreadPriceItem)
       : await listPublicPriceItems().catch(() => [])
     : [];
-  const dermoscopyPrices = ["official-256-002", "official-256-003"].flatMap(id => {
-    const item = dermoscopyCatalog.find(price => price.id === id);
-    return item && item.isActive !== false && Number.isFinite(item.amount) && item.amount >= 0 ? [item] : [];
+  const procedureRows = isCinematicWartRemoval
+    ? [{ id: "official-256-010", label: "Перше новоутворення" }, { id: "official-256-011", label: "Кожне наступне новоутворення" }]
+    : [{ id: "official-256-002", label: "" }, { id: "official-256-003", label: "" }];
+  const procedurePrices = procedureRows.flatMap(({ id, label }) => {
+    const item = procedureCatalog.find(price => price.id === id);
+    return item && item.isActive !== false && Number.isFinite(item.amount) && item.amount >= 0
+      ? [{ id, name: label || item.name, amount: item.amount }]
+      : [];
   });
   const earPiercingCatalog = isCinematicEarPiercing
     ? process.env.NODE_ENV === "development" && !process.env.DATABASE_URL?.trim()
@@ -906,7 +917,7 @@ export default async function ServiceDetailPage({
             </nav>
             <span className="section-kicker">Делікатна процедура</span>
             <h1 id="service-detail-title">{service.title}</h1>
-            <p>Безпечний метод лікар обирає після огляду шкіри.</p>
+            <p>Лікар огляне утворення та пояснить, чи підходить вам радіохвильове видалення.</p>
             <div className="service-detail-actions">
               <Link className="book-button" href={bookingHref}>
                 Записатися <span>→</span>
@@ -1542,18 +1553,18 @@ export default async function ServiceDetailPage({
             buttonLabel="Зателефонувати"
             ariaLabel="Аналізи без попереднього запису"
           />
-        ) : isCinematicDermoscopy ? (
+        ) : isCinematicDermoscopy || isCinematicWartRemoval ? (
           <ServiceBookingCta
-            id="dermoscopy-prices"
+            id={`${service.slug}-prices`}
             bookingHref={bookingHref}
-            title="Вартість дерматоскопії"
-            description=""
+            title={isCinematicWartRemoval ? "Вартість видалення бородавок" : "Вартість дерматоскопії"}
+            description={isCinematicWartRemoval ? "Ціни на видалення радіохвильовим методом" : ""}
             showKicker={false}
-            ariaLabel="Вартість дерматоскопії та запис"
+            ariaLabel={isCinematicWartRemoval ? "Вартість видалення бородавок та запис" : "Вартість дерматоскопії та запис"}
           >
-            {dermoscopyPrices.length > 0 && (
-              <dl className="dermoscopy-prices">
-                {dermoscopyPrices.map(item => (
+            {procedurePrices.length > 0 && (
+              <dl className="procedure-prices">
+                {procedurePrices.map(item => (
                   <div key={item.id} data-price-item-id={item.id}>
                     <dt>{item.name}</dt>
                     <dd>{new Intl.NumberFormat("uk-UA").format(item.amount)} грн</dd>
@@ -1561,8 +1572,10 @@ export default async function ServiceDetailPage({
                 ))}
               </dl>
             )}
-            {dermoscopyPrices.length < 2 && (
-              <p>Вартість та доступність дерматоскопії уточніть в адміністратора.</p>
+            {procedurePrices.length < procedureRows.length && (
+              <p>{isCinematicWartRemoval
+                ? "Актуальну вартість видалення уточніть в адміністратора."
+                : "Вартість та доступність дерматоскопії уточніть в адміністратора."}</p>
             )}
           </ServiceBookingCta>
         ) : <ServiceBookingCta bookingHref={bookingHref} />
