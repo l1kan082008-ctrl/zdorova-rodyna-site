@@ -31,8 +31,10 @@ export function getDoctorPhoneBooking(id: string) {
   return id === rudenkoBooking.id ? rudenkoBooking : null;
 }
 
-export function doctorBookingHref(doctor: { id: string; name: string }, service?: string): string {
+export function doctorBookingHref(doctor: { id: string; name: string }, service?: string, locationId?: string): string {
   const phoneBooking = getDoctorPhoneBooking(doctor.id);
   if (phoneBooking) return sitePhoneHref(phoneBooking.phone);
-  return `/contacts?doctor=${encodeURIComponent(doctor.name)}&doctorId=${encodeURIComponent(doctor.id)}${service ? `&service=${encodeURIComponent(service)}` : ""}#booking`;
+  const serviceParam = service ? `&service=${encodeURIComponent(service)}` : "";
+  const locationParam = locationId ? `&location=${encodeURIComponent(locationId)}` : "";
+  return `/contacts?doctor=${encodeURIComponent(doctor.name)}&doctorId=${encodeURIComponent(doctor.id)}${serviceParam}${locationParam}#booking`;
 }

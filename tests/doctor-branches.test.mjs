@@ -22,3 +22,12 @@ test("doctor booking links preserve doctor identity and optional service without
   assert.equal(link.searchParams.size, 3);
   assert.equal(link.hash, "#booking");
 });
+
+test("city booking can preselect a branch while direct telephone booking stays intact", () => {
+  const doctor = { id: "one", name: "Лікар" };
+  const link = new URL(doctorBookingHref(doctor, undefined, "branch&other=1"), "https://example.invalid");
+  assert.equal(link.searchParams.get("location"), "branch&other=1");
+  assert.equal(link.searchParams.size, 3);
+  assert.equal(link.hash, "#booking");
+  assert.equal(doctorBookingHref({ id: "rudenko-iryna", name: "Руденко" }, undefined, "branch"), "tel:+380504268995");
+});

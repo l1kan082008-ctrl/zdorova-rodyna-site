@@ -12,6 +12,10 @@ type ProfileNavigation = {
 
 let pendingNavigation: ProfileNavigation | undefined;
 
+function isDoctorDirectory(pathname: string): boolean {
+  return pathname === "/doctors" || /^\/doctors\/city\/(?:zviahel|rivne|kostopil)$/u.test(pathname);
+}
+
 /** Only existing doctor-selection destinations are valid return links. */
 export function safeDoctorReturnTo(value: unknown): string | undefined {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")
@@ -19,7 +23,7 @@ export function safeDoctorReturnTo(value: unknown): string | undefined {
   try {
     const url = new URL(value, siteOrigin);
     if (url.origin !== siteOrigin) return undefined;
-    if (url.pathname === "/doctors") {
+    if (isDoctorDirectory(url.pathname)) {
       if (url.hash && !/^#doctor-card-[\w%-]+$/u.test(url.hash)) return undefined;
       return `${url.pathname}${url.search}${url.hash}`;
     }
@@ -109,8 +113,8 @@ export function resolveDoctorProfileReturnTo(doctorId: string, legacyReturnTo?: 
     const navigation = performance.getEntriesByType("navigation")[0];
     const isDocumentNavigation = navigation && new URL(navigation.name).pathname === window.location.pathname;
     if (isDocumentNavigation) {
-      if (referrer.pathname === "/doctors") {
-        returnTo = safeDoctorReturnTo(`/doctors${referrer.search}#doctor-card-${encodeURIComponent(doctorId)}`);
+      if (isDoctorDirectory(referrer.pathname)) {
+        returnTo = safeDoctorReturnTo(`${referrer.pathname}${referrer.search}#doctor-card-${encodeURIComponent(doctorId)}`);
       } else if (referrer.pathname === "/services/family") {
         returnTo = "/services/family#family-declaration";
       } else if (referrer.pathname === "/services/screening-40") {

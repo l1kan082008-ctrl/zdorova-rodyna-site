@@ -598,12 +598,8 @@ body :is(.inner-page h1, #patients-title) {
 }
 /* Compact schedule chevron with a full-size disclosure target. */
 .doctor-card-schedule-line summary { min-height: 44px; }
-.doctor-card-schedule-line summary i { background: transparent; border-radius: 0; }
-.doctor-card-schedule-line summary i::before {
-  top: 4px; left: 5px; width: 7px; height: 7px;
-  border: solid currentColor; border-width: 0 1.5px 1.5px 0;
-  border-radius: 0; background: transparent; transform: rotate(45deg);
-}
+.doctor-card-schedule-line summary i { background: var(--disclosure-chevron) center / 16px 16px no-repeat; border-radius: 0; }
+.doctor-card-schedule-line summary i::before,
 .doctor-card-schedule-line summary i::after { content: none; }
 .doctor-card-schedule-line details[open] summary i { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .doctor-card-schedule-line summary i { transition: none; } }

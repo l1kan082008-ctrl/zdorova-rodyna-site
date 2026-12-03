@@ -638,13 +638,13 @@ test("doctor pages receive their data during server rendering", async () => {
   const [directory, doctorsPage, profilePage, profileDetails] =
     await Promise.all([
       readSource("app/doctors/DoctorsDirectory.tsx"),
-      readSource("app/doctors/page.tsx"),
+      readSource("app/doctors/DoctorDirectoryPage.tsx"),
       readSource("app/doctors/[id]/page.tsx"),
       readSource("app/doctors/[id]/DoctorProfileDetails.tsx"),
     ]);
 
-  assert.match(doctorsPage, /await listDoctors\(\)/);
-  assert.match(doctorsPage, /initialDoctors=\{doctors\}/);
+  assert.match(doctorsPage, /await Promise\.all\(\[listPublicDoctors\(\), listPublicLocations\(\)/);
+  assert.match(doctorsPage, /initialDoctors=\{cityDoctors\}/);
   assert.doesNotMatch(directory, /fetch\(["']\/api\/doctors/);
   assert.match(profilePage, /await loadDoctor\(id\)/);
   assert.match(profileDetails, /doctor:\s*Doctor \| null/);

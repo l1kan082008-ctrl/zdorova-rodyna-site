@@ -5,11 +5,14 @@ import { findPublicDoctorCategory, getPublicDoctorCategories, matchesPublicDocto
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import { canOptimizeImage, resolveImageSource } from "@/lib/imageSource";
 import { doctorBookingHref, getDoctorPhoneBooking, getPublicDoctorBranches } from "@/lib/doctorBranches";
+import { doctorDirectoryCities, doctorDirectoryPath, type DoctorDirectoryCitySlug } from "@/lib/doctorDirectoryCities";
 import { screeningDoctorIds, screeningServiceName } from "@/lib/screening40";
 import "./portraits.css";
 import screeningStyles from "./screening-actions.module.css";
+import cityStyles from "./city-filter.module.css";
 import { CloseIcon } from "../components/CloseIcon";
 import { DoctorProfileLink } from "../components/DoctorProfileLink";
 import {
@@ -68,22 +71,31 @@ const radiologyDoctorOrder = new Map(
   ])].map((id, index) => [id, index]),
 );
 
-const directoryUrl = (nextSpecialty: string, nextQuery: string) => {
+const directoryUrl = (city: DoctorDirectoryCitySlug | undefined, nextSpecialty: string, nextQuery: string) => {
   const params = new URLSearchParams();
   if (nextSpecialty !== "all") params.set("specialty", nextSpecialty);
   if (nextQuery) params.set("search", nextQuery);
-  return `/doctors${params.size ? `?${params}` : ""}`;
+  return `${doctorDirectoryPath(city)}${params.size ? `?${params}` : ""}`;
 };
 
 export function DoctorsDirectory({
   initialDoctors,
+  city,
+  availableCities = [],
+  cityBranches,
+  catalogSpecialties,
 }: {
   initialDoctors: Doctor[];
+  city?: DoctorDirectoryCitySlug;
+  availableCities?: DoctorDirectoryCitySlug[];
+  cityBranches?: Record<string, { id: string; fullAddress: string }[]>;
+  catalogSpecialties?: ReturnType<typeof getPublicDoctorCategories>;
 }) {
   const doctors = initialDoctors;
   const searchParams = useSearchParams();
-  const groupedSpecialties = useMemo(() => getPublicDoctorCategories(doctors), [doctors]);
+  const groupedSpecialties = useMemo(() => catalogSpecialties ?? getPublicDoctorCategories(doctors), [catalogSpecialties, doctors]);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const cityPickerRef = useRef<HTMLDetailsElement>(null);
   // The dynamic page renders these URL filters on the server too. Applying them
   // in an effect would scroll to a card in the full list before it shrinks.
   const requestedSearch = searchParams.get("search") ?? "";
@@ -96,7 +108,7 @@ export function DoctorsDirectory({
   const changeFilters = (nextSpecialty: string, nextQuery: string) => {
     setFocusedDoctorId(null);
     setExpandedDoctorId(null);
-    window.history.replaceState(null, "", directoryUrl(nextSpecialty, nextQuery));
+    window.history.replaceState(null, "", directoryUrl(city, nextSpecialty, nextQuery));
   };
 
   const changeMobileView = (nextView: MobileDoctorView) => {
@@ -175,16 +187,22 @@ export function DoctorsDirectory({
     if (!query || !searchParams.has("specialty")) return;
     const params = new URLSearchParams(searchParams.toString());
     params.delete("specialty");
-    window.history.replaceState(null, "", `/doctors?${params}${window.location.hash}`);
-  }, [query, searchParams]);
+    window.history.replaceState(null, "", `${doctorDirectoryPath(city)}?${params}${window.location.hash}`);
+  }, [query, searchParams, city]);
+
+  const specialtyOptions = useMemo(() => city
+    ? groupedSpecialties.filter(group => group.value === specialty ||
+      doctors.some(doctor => matchesPublicDoctorCategory(doctor.specialty, group)))
+    : groupedSpecialties, [city, doctors, groupedSpecialties, specialty]);
 
   const filteredDoctors = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("uk");
 
     const matchingDoctors = doctors.filter((doctor) => {
+      const address = city ? cityBranches?.[doctor.id]?.map(branch => branch.fullAddress).join(" ") : doctor.branch;
       const matchesQuery =
         !normalized ||
-        `${doctor.name} ${doctor.specialty} ${doctor.branch}`
+        `${doctor.name} ${doctor.specialty} ${address ?? ""}`
           .toLocaleLowerCase("uk")
           .includes(normalized);
       const selectedGroup = groupedSpecialties.find(
@@ -218,46 +236,98 @@ export function DoctorsDirectory({
     }
 
     return matchingDoctors;
-  }, [doctors, query, specialty, groupedSpecialties]);
+  }, [doctors, query, specialty, groupedSpecialties, city, cityBranches]);
 
   const visibleDoctors = filteredDoctors;
 
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      const picker = cityPickerRef.current;
+      if (picker?.open && event.target instanceof Node && !picker.contains(event.target)) {
+        picker.open = false;
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
+
+  const closeCityPicker = () => {
+    const picker = cityPickerRef.current;
+    if (!picker?.open) return;
+    picker.open = false;
+    picker.querySelector("summary")?.focus({ preventScroll: true });
+  };
+
   return (
     <section className="doctors-directory-section" aria-label="Каталог лікарів">
-      <div className="directory-toolbar doctor-directory-toolbar">
-        <div className="doctor-directory-search">
-        <label htmlFor="doctor-search">
-          <span className="sr-only">Пошук лікаря</span>
-          <input
-            id="doctor-search"
-            ref={searchInputRef}
-            type="search"
-            value={query}
-            onChange={(event) => changeFilters("all", event.target.value)}
-            placeholder="Прізвище або спеціальність"
-            autoComplete="off"
-          />
-        </label>
-        {query && <button className="price-search-clear" type="button" aria-label="Очистити пошук"
-          onClick={() => { changeFilters(specialty, ""); searchInputRef.current?.focus(); }}>
-          <CloseIcon />
-        </button>}
+      <div className={cityStyles.toolbar}>
+        <div className={cityStyles.search}>
+          <label htmlFor="doctor-search">
+            <span className="sr-only">Пошук лікаря за прізвищем або спеціальністю</span>
+            <input
+              id="doctor-search"
+              ref={searchInputRef}
+              type="search"
+              value={query}
+              onChange={(event) => changeFilters("all", event.target.value)}
+              placeholder="Прізвище або спеціальність"
+              autoComplete="off"
+            />
+            <span className={cityStyles.shortHint} aria-hidden="true">Пошук</span>
+          </label>
+          {query && <button className="price-search-clear" type="button" aria-label="Очистити пошук"
+            onClick={() => { changeFilters(specialty, ""); searchInputRef.current?.focus(); }}>
+            <CloseIcon />
+          </button>}
         </div>
-        <label htmlFor="doctor-specialty">
+        <label className={cityStyles.specialty} htmlFor="doctor-specialty">
           <span className="sr-only">Напрям</span>
           <select
             id="doctor-specialty"
             value={specialty}
             onChange={(event) => changeFilters(event.target.value, "")}
           >
-            <option value="all">Усі категорії лікарів</option>
-            {groupedSpecialties.map((group) => (
+            <option value="all">Усі напрями</option>
+            {specialtyOptions.map((group) => (
               <option value={group.value} key={group.value}>
                 {group.label}
               </option>
             ))}
           </select>
         </label>
+        {availableCities.length > 0 && (
+          <nav className={cityStyles.picker} aria-label="Місто прийому">
+            <details
+              ref={cityPickerRef}
+              onKeyDown={event => {
+                if (event.key === "Escape" && event.currentTarget.open) {
+                  event.preventDefault();
+                  closeCityPicker();
+                }
+              }}
+              onBlur={event => {
+                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+                  event.currentTarget.open = false;
+                }
+              }}
+            >
+              <summary className={cityStyles.trigger}>
+                <span className="sr-only">Місто прийому</span>
+                {city ? doctorDirectoryCities[city] : "Усі міста"}
+              </summary>
+              <div className={cityStyles.links}>
+                <Link href={directoryUrl(undefined, specialty, query)} aria-current={!city ? "page" : undefined} onNavigate={closeCityPicker}>
+                  Усі міста
+                </Link>
+                {availableCities.map(slug => (
+                  <Link key={slug} href={directoryUrl(slug, specialty, query)} aria-current={city === slug ? "page" : undefined} onNavigate={closeCityPicker}>
+                    {doctorDirectoryCities[slug]}
+                  </Link>
+                ))}
+              </div>
+            </details>
+          </nav>
+        )}
       </div>
 
       <div className="doctor-mobile-view-picker" aria-label="Кількість карток лікарів на екрані">
@@ -291,13 +361,15 @@ export function DoctorsDirectory({
             const position = getDoctorPosition(doctor);
             const reportingModalities = getDoctorReportingModalities(doctor);
             const reportingPartner = getReportingPartner(doctor);
-            const branches = getPublicDoctorBranches(doctor);
+            const selectedBranches = cityBranches?.[doctor.id];
+            const branches = city ? selectedBranches?.map(branch => branch.fullAddress) : getPublicDoctorBranches(doctor);
+            const bookingLocation = selectedBranches?.length === 1 ? selectedBranches[0].id : undefined;
             const activeSchedule = getDoctorScheduleDays(doctor.schedule);
             const profileLinkLabel = doctor.biography.trim() ? "Біографія" : "Профіль";
-            const returnTo = `${directoryUrl(specialty, query)}#doctor-card-${doctor.id}`;
-            const bookingHref = doctorBookingHref(doctor);
+            const returnTo = `${directoryUrl(city, specialty, query)}#doctor-card-${doctor.id}`;
+            const bookingHref = doctorBookingHref(doctor, undefined, bookingLocation);
             const phoneBooking = getDoctorPhoneBooking(doctor.id);
-            const canBookScreening = canBookDoctorConsultation(doctor)
+            const canBookScreening = (!city || city === "rivne") && canBookDoctorConsultation(doctor)
               && screeningDoctorIds.some((id) => id === doctor.id);
             const screeningBookingHref = doctorBookingHref(doctor, screeningServiceName);
             const consultationPrices = getDoctorConsultationPrices(doctor);

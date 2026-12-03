@@ -88,6 +88,26 @@ test("MRI profiles retain their card destination after client navigation, reload
   assert.equal(native.load().resolveDoctorProfileReturnTo("a"), target);
 });
 
+test("city directories retain the city, filters and card for client and native profile links", () => {
+  for (const city of ["zviahel", "rivne", "kostopil"]) {
+    const list = `/doctors/city/${city}?specialty=group%3Afamily&search=Test`;
+    const target = list + "#doctor-card-a";
+    const env = browser(list);
+    const nav = env.load();
+    nav.rememberDoctorProfileNavigation("a", target);
+    env.visit(nav.doctorProfileHref("a"));
+    assert.equal(nav.resolveDoctorProfileReturnTo("a"), target);
+    assert.equal(env.load().resolveDoctorProfileReturnTo("a"), target);
+
+    const native = browser(list);
+    native.visit("/doctors/a");
+    assert.equal(native.load().resolveDoctorProfileReturnTo("a"), target);
+    assert.equal(nav.safeDoctorReturnTo(`/doctors/city/${city}#booking`), undefined);
+    assert.equal(nav.safeDoctorReturnTo(`/doctors/city/${city}/other`), undefined);
+  }
+  assert.equal(browser().load().safeDoctorReturnTo("/doctors/city/unknown"), undefined);
+});
+
 test("legacy returnTo wins and generic profile links clear a previous selection", () => {
   const env = browser();
   const nav = env.load();

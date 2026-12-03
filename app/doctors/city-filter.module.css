@@ -1,0 +1,206 @@
+.toolbar {
+  --field-padding: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .5fr);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  align-items: center;
+  margin-bottom: 24px;
+  padding: 4px;
+  border: 1px solid var(--dialog-field-border);
+  border-radius: var(--directory-search-radius);
+  background: var(--white);
+}
+
+.search,
+.specialty,
+.picker {
+  position: relative;
+  min-width: 0;
+}
+
+.specialty::before,
+.picker::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 25%;
+  height: 50%;
+  border-inline-start: 1px solid var(--border-soft);
+}
+
+.toolbar input,
+.toolbar select,
+.trigger {
+  box-sizing: border-box;
+  height: 50px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+.toolbar input,
+.toolbar select {
+  display: block;
+  width: 100%;
+  padding-inline: var(--field-padding);
+}
+
+.toolbar input::placeholder,
+.shortHint {
+  color: var(--text-muted);
+}
+
+.shortHint {
+  display: none;
+}
+
+.toolbar input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search input:not(:placeholder-shown) {
+  padding-inline-end: 48px;
+}
+
+.toolbar select {
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.picker details {
+  position: relative;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: var(--field-padding);
+  list-style: none;
+  cursor: pointer;
+}
+
+.trigger::-webkit-details-marker {
+  display: none;
+}
+
+.trigger::after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  background: var(--disclosure-chevron) center / contain no-repeat;
+}
+
+.picker details[open] .trigger::after {
+  transform: rotate(180deg);
+}
+
+.links {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  display: grid;
+  min-width: max(100%, 152px);
+  padding: 4px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--white);
+  box-shadow: 0 6px 18px rgb(7 63 70 / 10%);
+}
+
+.links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.links a:hover {
+  background: var(--surface-neutral);
+}
+
+.links a[aria-current="page"]::after {
+  content: "";
+  width: 6px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.trigger:focus-visible,
+.toolbar input:focus-visible,
+.toolbar select:focus-visible,
+.links a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    --field-padding: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(116px, .8fr);
+    margin-bottom: 16px;
+    padding: 2px;
+  }
+
+  .toolbar input,
+  .toolbar select,
+  .trigger {
+    height: 44px;
+  }
+
+  .toolbar input {
+    font-size: 16px;
+  }
+
+  .toolbar select:not([multiple]):not([size]) {
+    padding-right: 22px;
+    background-position: right 4px center;
+  }
+
+  .toolbar select,
+  .trigger,
+  .shortHint {
+    font-size: 14px;
+  }
+
+  .toolbar input::placeholder {
+    color: transparent;
+  }
+
+  .toolbar input:placeholder-shown + .shortHint {
+    position: absolute;
+    inset-inline-start: var(--field-padding);
+    top: 50%;
+    display: block;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+
+  .trigger {
+    gap: 6px;
+  }
+
+  .search button {
+    right: 0;
+    width: 32px;
+    height: 36px;
+    border: 0;
+  }
+
+  .search input:not(:placeholder-shown) {
+    padding-inline-end: 32px;
+  }
+}

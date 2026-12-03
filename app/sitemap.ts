@@ -1,5 +1,8 @@
 import type { MetadataRoute } from "next";
 import { listPublicDoctors } from "./api/doctors/publicDoctors";
+import { listPublicLocations } from "./api/locations/publicLocations";
+import { groupDoctorsByCity } from "./doctors/doctorCityDirectory";
+import { doctorDirectoryPath } from "../lib/doctorDirectoryCities";
 import { serviceDetails } from "./services/serviceData";
 
 // Refresh doctor URLs when administrators add or hide public profiles.
@@ -21,9 +24,11 @@ const publicPaths = [
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // This loader omits doctors on a production database outage instead of restoring
   // bundled profiles that may have been hidden by an administrator.
-  const doctors = await listPublicDoctors();
+  const [doctors, locations] = await Promise.all([listPublicDoctors(), listPublicLocations().catch(() => [])]);
+  const { availableCities } = groupDoctorsByCity(doctors, locations);
   const paths = [
     ...publicPaths,
+    ...availableCities.map(doctorDirectoryPath),
     ...serviceDetails.map((service) => `/services/${service.slug}`),
     ...doctors
       .filter((doctor) => doctor.isActive !== false)
