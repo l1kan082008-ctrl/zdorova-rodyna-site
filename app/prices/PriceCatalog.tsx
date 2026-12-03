@@ -1,6 +1,7 @@
 "use client";
 import { CloseIcon } from "../components/CloseIcon";
 import { deduplicatePriceSearch } from "./deduplicateSearch";
+import { ANALYSIS_CATEGORIES } from "./analysisCategories";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -33,33 +34,6 @@ import {
 } from "./calculatorExport";
 import { useModalDialog } from "../components/useModalDialog";
 import { calculateCitoSurcharge } from "./citoPolicy";
-
-const ANALYSIS_CATEGORIES = new Set<PriceItem["category"]>([
-  "general",
-  "biochemistry",
-  "diabetes",
-  "hemostasis",
-  "hormones",
-  "growth",
-  "prenatal",
-  "oncology",
-  "rheumatology",
-  "anemia",
-  "immunology",
-  "osteoporosis",
-  "cytology",
-  "infections",
-  "hiv",
-  "torch",
-  "urogenital",
-  "allergy",
-  "genetics",
-  "culture",
-  "bacteriology",
-  "complexes",
-  "covid",
-  "other-infections",
-]);
 
 const ULTRASOUND_CATEGORIES = new Set<PriceItem["category"]>([
   "ultrasound",

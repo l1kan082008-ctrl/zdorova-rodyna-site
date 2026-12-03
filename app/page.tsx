@@ -3,6 +3,7 @@ import { getSiteSettings } from "./api/settings/settingsStore";
 import { sitePhoneHref } from "@/lib/siteSettings";
 import { doctorBookingHref, getPublicDoctorBranches } from "@/lib/doctorBranches";
 import { priceSearchIdentity } from "./prices/deduplicateSearch";
+import { ANALYSIS_CATEGORIES } from "./prices/analysisCategories";
 import { rankPopularPriceItems } from "@/lib/popularServices";
 import Link from "next/link";
 import Image from "next/image";
@@ -326,6 +327,7 @@ export default async function Home() {
       .map((item) => ({
         id: item.id,
         kind: "price" as const,
+        isLaboratoryAnalysis: ANALYSIS_CATEGORIES.has(item.category),
         searchIdentity: priceSearchIdentity(item),
         title: item.name,
         meta: item.categoryLabel,

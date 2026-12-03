@@ -1,0 +1,28 @@
+import type { CategoryId } from "./priceData";
+
+export const ANALYSIS_CATEGORIES: ReadonlySet<CategoryId> = new Set<CategoryId>([
+  "general",
+  "biochemistry",
+  "diabetes",
+  "hemostasis",
+  "hormones",
+  "growth",
+  "prenatal",
+  "oncology",
+  "rheumatology",
+  "anemia",
+  "immunology",
+  "osteoporosis",
+  "cytology",
+  "infections",
+  "hiv",
+  "torch",
+  "urogenital",
+  "allergy",
+  "genetics",
+  "culture",
+  "bacteriology",
+  "complexes",
+  "covid",
+  "other-infections",
+]);

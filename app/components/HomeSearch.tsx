@@ -35,6 +35,7 @@ export type HomeSearchItem = {
   actionHref: string;
   keywords?: string;
   searchIdentity?: string;
+  isLaboratoryAnalysis?: boolean;
   amount?: number;
   turnaround?: string;
   imageUrl?: string;
@@ -53,6 +54,14 @@ const groupOrder: HomeSearchItem["kind"][] = [
   "price",
   "location",
 ];
+
+const laboratoryGroupOrder: HomeSearchItem["kind"][] = ["price", "service"];
+const laboratoryServiceIds = new Set(["lab", "home-nurse"]);
+const laboratoryQueries = new Set([
+  "аналіз", "аналізи", "анализ", "анализы",
+  "лабораторні аналізи", "лабораторні дослідження", "лабораторные анализы",
+]);
+const laboratoryPricesHref = "/prices?category=analyses#price-calculator";
 
 const groupAllLinks: Record<HomeSearchItem["kind"], string> = {
   service: "/services",
@@ -87,6 +96,8 @@ const formatPrice = (amount: number) =>
 export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
   const settings = useSiteSettings();
   const [query, setQuery] = useState("");
+  const normalizedQuery = normalizeMedicalSearch(query);
+  const isLaboratoryQuery = laboratoryQueries.has(normalizedQuery);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedPriceIds, setSelectedPriceIds] = useState<string[]>([]);
   const [mobileViewport, setMobileViewport] = useState(false);
@@ -128,16 +139,19 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
   }, []);
 
   const groups = useMemo(() => {
-    const normalizedQuery = normalizeMedicalSearch(query);
-
-    return groupOrder
+    const kinds = isLaboratoryQuery ? laboratoryGroupOrder : groupOrder;
+    const resultGroups = kinds
       .map((kind) => {
-        const matches = items
-          .filter((item) => item.kind === kind)
+        const ranked = items
+          .filter((item) => {
+            if (item.kind !== kind) return false;
+            if (!isLaboratoryQuery) return true;
+            return kind === "price" ? item.isLaboratoryAnalysis : laboratoryServiceIds.has(item.id);
+          })
           .map((item, index) => ({
             item,
             index,
-            score: normalizedQuery
+            score: normalizedQuery && !isLaboratoryQuery
               ? scoreMedicalSearch(
                   normalizedQuery,
                   item.title,
@@ -145,9 +159,11 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
                 )
               : 1,
           }))
-          .filter((match) => match.score > 0)
-          .sort((first, second) => kind === "price" && normalizedQuery ? compareStudyMatches(first, second) : second.score - first.score || first.index - second.index)
-          .map((match) => match.item);
+          .filter((match) => match.score > 0);
+        if (normalizedQuery && !isLaboratoryQuery) {
+          ranked.sort(kind === "price" ? compareStudyMatches : (first, second) => second.score - first.score);
+        }
+        const matches = ranked.map((match) => match.item);
 
         const uniqueMatches = kind === "price" && normalizedQuery
           ? [...matches.reduce((unique, item) => {
@@ -157,19 +173,21 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
               return unique;
             }, new Map<string, HomeSearchItem>()).values()]
           : matches;
-        const best = uniqueMatches[0];
-        const topScore = best && normalizedQuery ? scoreMedicalSearch(normalizedQuery, best.title, `${best.meta} ${best.keywords ?? ""}`) : 0;
+        const topScore = ranked[0]?.score ?? 0;
         return { kind, topScore, total: uniqueMatches.length, items: uniqueMatches.slice(0, normalizedQuery ? 5 : kind === "service" ? 3 : 0) };
       })
-      .filter((group) => group.items.length > 0)
-      .sort((a, b) => b.topScore - a.topScore);
-  }, [items, query, selectedPriceIds]);
+      .filter((group) => group.items.length > 0);
+    return isLaboratoryQuery ? resultGroups : resultGroups.sort((a, b) => b.topScore - a.topScore);
+  }, [items, normalizedQuery, isLaboratoryQuery, selectedPriceIds]);
 
   const resultCount = groups.reduce(
     (count, group) => count + group.items.length,
     0,
   );
   const totalCount = groups.reduce((count, group) => count + group.total, 0);
+  const priceResultsHref = isLaboratoryQuery
+    ? laboratoryPricesHref
+    : normalizedQuery && totalCount > 0 ? `/prices?search=${encodeURIComponent(query)}` : "/prices";
   const selectedAmount = items.filter((item) => item.kind === "price" && selectedPriceIds.includes(item.id))
     .reduce((sum, item) => sum + (item.amount ?? 0), 0);
 
@@ -251,7 +269,6 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const normalizedQuery = normalizeMedicalSearch(query);
     if (!normalizedQuery) {
       openSearch();
       return;
@@ -426,7 +443,7 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
             <div className="home-search-groups">
               {groups.map((group) => (
                 <section className="home-search-group" key={group.kind}>
-                  <h2>{groupLabels[group.kind]} {query ? <small>{`Знайдено ${group.total} ${countNoun(group.total, group.kind === "price" ? ["дослідження", "дослідження", "досліджень"] : ["результат", "результати", "результатів"])}, ${group.total > group.items.length ? `показано перші ${group.items.length}` : "показано всі"}`}</small> : null}</h2>
+                  <h2>{isLaboratoryQuery && group.kind === "price" ? "Лабораторні дослідження" : groupLabels[group.kind]} {query ? <small>{`Знайдено ${group.total} ${countNoun(group.total, group.kind === "price" ? ["дослідження", "дослідження", "досліджень"] : ["результат", "результати", "результатів"])}, ${group.total > group.items.length ? `показано перші ${group.items.length}` : "показано всі"}`}</small> : null}</h2>
                   <div className="home-search-results-list">
                     {group.items.map((item) => (
                       <article className="home-search-result" key={`${item.kind}-${item.id}`}>
@@ -521,15 +538,15 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
                   <Link
                     className="home-search-group-all"
                     href={
-                      group.kind === "price" && normalizeMedicalSearch(query)
-                        ? `/prices?search=${encodeURIComponent(query)}`
-                        : group.kind === "doctor" && normalizeMedicalSearch(query)
+                      group.kind === "price"
+                        ? priceResultsHref
+                        : group.kind === "doctor" && normalizedQuery
                           ? `/doctors?search=${encodeURIComponent(query)}`
                           : groupAllLinks[group.kind]
                     }
                     onClick={closeSearch}
                   >
-                    {groupAllLabels[group.kind]} <span aria-hidden="true">→</span>
+                    {isLaboratoryQuery && group.kind === "service" ? "Усі послуги" : groupAllLabels[group.kind]} <span aria-hidden="true">→</span>
                   </Link>
                 </section>
               ))}
@@ -555,7 +572,7 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
                 <span aria-hidden="true">→</span>
               </button>
             ) : (
-              <Link href={`/prices${query && totalCount > 0 ? `?search=${encodeURIComponent(query)}` : ""}`}>
+              <Link href={priceResultsHref}>
                 Переглянути весь прайс <span>→</span>
               </Link>
             )}

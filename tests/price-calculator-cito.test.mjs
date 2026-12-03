@@ -89,6 +89,7 @@ function harness(seed = {}) {
     "react-dom": { createPortal: child => child },
     "../components/CloseIcon": {}, "./PriceCategoryIcon": {},
     "./priceData": { catalogItems: items },
+    "./analysisCategories": load("../app/prices/analysisCategories.ts"),
     "./deduplicateSearch": load("../app/prices/deduplicateSearch.ts"),
     "./calculatorSelection": selection,
     "../search/medicalSearch": load("../app/search/medicalSearch.ts"),
