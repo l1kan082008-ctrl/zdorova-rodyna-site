@@ -153,6 +153,7 @@ export const doctorPhotoUrls: Record<string, string> = {
   "voloshko-tetiana": "/doctors/voloshko-tetiana.webp",
   "yatseniuk-zinoviia": "/doctors/yatseniuk-zinoviia.webp",
   "danylkiv-yurii": "/doctors/danylkiv-yurii.webp",
+  "bulchak-vadym": "/doctors/bulchak-vadym.webp",
   "romanenko-liliia": "/doctors/romanenko-liliia.webp",
   "koziar-nila": "/doctors/koziar-nila.webp",
   "afonin-dmytro": "/doctors/afonin-dmytro.webp",
@@ -238,6 +239,21 @@ export const defaultDoctors: Doctor[] = [
   },
   doctor("yatseniuk-zinoviia", "Яценюк Зіновія Михайлівна", "Ендокринолог"),
   doctor("danylkiv-yurii", "Данилків Юрій Степанович", "Уролог"),
+  {
+    ...doctor("bulchak-vadym", "Бульчак Вадим Миколайович", "Уролог, лікар УЗД"),
+    // Professional background: https://rivne.oxford-med.com.ua/doctors/bulchak-vadim-mikolayovic/
+    // https://www.rokl.rv.ua/nashi-pidrozdily/khirurhichnyi-profil/oblasnyi-tsentr-urolohii-ta-dystantsiinoi-litotrypsii?doctorId=140
+    experienceYears: 20,
+    consultationPrice: 700,
+    repeatConsultationPrice: 500,
+    branch: "м. Рівне, вул. Володимира Стельмаха, 18-М",
+    patientGroups: ["adults"],
+    description: "Консультує дорослих із захворюваннями нирок, сечового міхура та передміхурової залози. Проводить ультразвукові дослідження.",
+    biography: [
+      "У 2004 році Вадим Бульчак закінчив Тернопільську державну медичну академію імені І. Я. Горбачевського. У 2006 році у Львові завершив інтернатуру з урології та здобув спеціалізацію з ультразвукової діагностики.",
+      "У Рівному пройшов курс із літотрипсії — дроблення каменів у сечових шляхах. Під час стажувань у Польщі вивчав ендоскопічні та лапароскопічні методи в урології.",
+    ].join("\n"),
+  },
   doctor("romanenko-liliia", "Романенко Лілія Георгіївна", "Гінеколог"),
   doctor("koziar-nila", "Козяр Ніла Андріївна", "Гінеколог"),
   doctor("afonin-dmytro", "Афонін Дмитро Миколайович", "Лікар УЗД, хірург, к.мед.н., доцент"),

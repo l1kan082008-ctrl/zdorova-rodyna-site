@@ -167,20 +167,22 @@ test("MRI partner experience labels survive database round trips", async (contex
   assert.equal(doctorData.getDoctorExperienceLabel(persisted), "Медична практика з 2008 року");
 });
 
-test("radiologist releases add only the prepared profiles and respect subsequent edits and deletion", async (context) => {
+const releasedDoctorIds = ["chukanov-oleksandr", "subotina-olha", "rebryk-volodymyr", "marchenko-maksym", "bulchak-vadym"];
+
+test("doctor releases add only the prepared profiles and respect subsequent edits and deletion", async (context) => {
   const { store, DB } = fixture(context);
   assert.deepEqual(await store.listDoctors(), []);
   const original = await store.createDoctor({ ...identity, id: "existing" });
   const released = storeFor(DB);
-  const ids = ["chukanov-oleksandr", "subotina-olha", "rebryk-volodymyr", "marchenko-maksym"];
-  assert.deepEqual((await released.listDoctors()).map(({ id }) => id).sort(), [...ids, original.id].sort());
+  assert.deepEqual((await released.listDoctors()).map(({ id }) => id).sort(), [...releasedDoctorIds, original.id].sort());
   assert.deepEqual(await released.getDoctorById(original.id), original);
-  for (const doctorId of ids) {
+  for (const doctorId of releasedDoctorIds) {
     const source = doctorData.defaultDoctors.find(({ id }) => id === doctorId);
     const added = await released.getDoctorById(doctorId);
-    for (const key of ["name", "specialty", "biography", "description", "photoUrl", "patientGroups", "schedule"]) {
+    for (const key of ["name", "specialty", "biography", "description", "photoUrl", "patientGroups", "schedule", "consultationPrice"]) {
       assert.deepEqual(added[key], source[key]);
     }
+    assert.equal(added.repeatConsultationPrice, source.repeatConsultationPrice ?? null);
     await released.updateDoctor(doctorId, { ...added, biography: "Оновлена біографія", isActive: false });
     const reopened = storeFor(DB);
     assert.equal(await reopened.getDoctorById(doctorId), null);
@@ -190,10 +192,10 @@ test("radiologist releases add only the prepared profiles and respect subsequent
   }
 });
 
-test("radiologist releases preserve existing unpublished profiles with the same names", async (context) => {
+test("doctor releases preserve existing unpublished profiles with the same names", async (context) => {
   const { store, DB } = fixture(context);
   const originals = [];
-  for (const name of ["Чуканов Олександр Миколайович", "Суботіна Ольга Сергіївна", "Ребрик Володимир Володимирович", "Марченко Максим Олександрович"]) {
+  for (const name of ["Чуканов Олександр Миколайович", "Суботіна Ольга Сергіївна", "Ребрик Володимир Володимирович", "Марченко Максим Олександрович", "Бульчак Вадим Миколайович"]) {
     originals.push(await store.createDoctor({ ...identity, name, isActive: false }));
   }
   const reopened = storeFor(DB);
@@ -202,18 +204,24 @@ test("radiologist releases preserve existing unpublished profiles with the same 
   assert.deepEqual(await reopened.listDoctors(), []);
 });
 
-test("Marchenko release respects earlier radiologist release markers", async (context) => {
+test("new profiles respect earlier release markers and preserve edited consultation fees", async (context) => {
   const { store, sqlite, DB } = fixture(context);
   const original = await store.createDoctor({ ...identity, id: "existing" });
   sqlite.exec("CREATE TABLE doctor_migrations (id TEXT PRIMARY KEY)");
   for (const previousId of ["chukanov-oleksandr", "subotina-olha", "rebryk-volodymyr"]) {
     sqlite.prepare("INSERT INTO doctor_migrations (id) VALUES (?)").run(`${previousId}-profile-v1`);
   }
-  const doctors = await storeFor(DB).listDoctors({ includeInactive: true });
-  assert.deepEqual(doctors.map(({ id }) => id).sort(), [original.id, "marchenko-maksym"]);
+  const reopened = storeFor(DB);
+  const doctors = await reopened.listDoctors({ includeInactive: true });
+  assert.deepEqual(doctors.map(({ id }) => id).sort(), ["bulchak-vadym", original.id, "marchenko-maksym"]);
   const marchenko = doctors.find(({ id }) => id === "marchenko-maksym");
   assert.equal(doctorData.getDoctorExperienceLabel(marchenko), "У рентгенології з 2014 року");
   assert.equal(doctorData.getDoctorReportingModalities(marchenko), "КТ");
+  const bulchak = doctors.find(({ id }) => id === "bulchak-vadym");
+  assert.deepEqual([bulchak.consultationPrice, bulchak.repeatConsultationPrice], [700, 500]);
+  await reopened.updateDoctor(bulchak.id, { ...bulchak, consultationPrice: 850, repeatConsultationPrice: 600 });
+  const edited = await storeFor(DB).getDoctorById(bulchak.id);
+  assert.deepEqual([edited.consultationPrice, edited.repeatConsultationPrice], [850, 600]);
 });
 
 function legacyTable(sqlite, primary = true) {
@@ -260,7 +268,7 @@ test("legacy rows gain nullable price columns without overwriting primary prices
   assert.equal(reloaded.consultationPrice, 700);
   assert.equal(reloaded.repeatConsultationPrice, null);
   assert.deepEqual(sqlite.prepare("SELECT id FROM doctors ORDER BY id").all().map((row) => row.id),
-    ["chukanov-oleksandr", "marchenko-maksym", "rebryk-volodymyr", "subotina-olha", "voloshko-tetiana"]);
+    [...releasedDoctorIds, "voloshko-tetiana"].sort());
 });
 
 test("legacy schema without either price migrates and repeated initialization is harmless", async (context) => {
@@ -289,7 +297,10 @@ test("simultaneous server initializations tolerate a concurrently added repeat p
 
 test("fresh explicit development bootstrap stores repeat prices when defaults provide them", async (context) => {
   const { DB } = fixture(context);
-  assert.equal((await storeFor(DB, true).getDoctorById("voloshko-tetiana")).repeatConsultationPrice, 500);
+  const bootstrapped = storeFor(DB, true);
+  assert.equal((await bootstrapped.getDoctorById("voloshko-tetiana")).repeatConsultationPrice, 500);
+  const bulchak = await bootstrapped.getDoctorById("bulchak-vadym");
+  assert.deepEqual([bulchak.consultationPrice, bulchak.repeatConsultationPrice], [700, 500]);
 });
 
 test("POST returns doctor and doctors with both prices and unchanged full-address branch contract", async (context) => {
