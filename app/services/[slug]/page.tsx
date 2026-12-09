@@ -25,7 +25,7 @@ import {
   resolvePriceItem,
   type PriceReference,
 } from "../../prices/priceReferences";
-import { getServiceDetail, serviceDetails } from "../serviceData";
+import { getServiceDetail, serviceDetails, skinRemovalLabel } from "../serviceData";
 import { FamilyDeclarationForm } from "./FamilyDeclarationForm";
 import { ConsultationExperience } from "./ConsultationExperience";
 import { CtServicePage } from "./CtServicePage";
@@ -923,10 +923,10 @@ export default async function ServiceDetailPage({
             <nav className="service-breadcrumbs" aria-label="Навігація">
               <Link href="/services">Послуги</Link>
               <span aria-hidden="true">/</span>
-              <span>{service.shortTitle}</span>
+              <span>{skinRemovalLabel}</span>
             </nav>
             <span className="section-kicker">Делікатна процедура</span>
-            <h1 id="service-detail-title">{service.title}</h1>
+            <h1 id="service-detail-title">{skinRemovalLabel}</h1>
             <p>Лікар огляне утворення та пояснить, чи підходить вам радіохвильове видалення.</p>
             <div className="service-detail-actions">
               <Link className="book-button" href={bookingHref}>

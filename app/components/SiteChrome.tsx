@@ -5,6 +5,7 @@ import { CloseIcon } from "./CloseIcon";
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useSiteSettings } from "./SiteSettingsProvider";
+import { skinRemovalLabel } from "../services/serviceData";
 import { sitePhoneHref, siteViberHref } from "@/lib/siteSettings";
 import { preventNativeBookingSubmit, submitBookingFromClick } from "@/lib/bookingSubmission";
 import { useBookingConfirmation } from "./useBookingConfirmation";
@@ -79,7 +80,7 @@ const navigationForSpecialties = (doctorCategories: PublicDoctorCategory[]): Nav
       { href: "/services/home-nurse", label: "Медсестра додому" },
       { href: "/services/family", label: "Сімейний лікар" },
       { href: "/services/screening-40", label: "Скринінг здоров’я 40+" },
-      { href: "/services/wart-removal", label: "Видалення бородавок" },
+      { href: "/services/wart-removal", label: skinRemovalLabel },
       { href: "/services/ear-piercing", label: "Проколювання вух" },
       { href: "/services/dermoscopy", label: "Дерматоскопія родимок" },
       { href: "/services/audiometry", label: "Аудіометрія" },

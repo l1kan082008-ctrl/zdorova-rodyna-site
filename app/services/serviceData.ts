@@ -31,6 +31,8 @@ export type ServiceDetail = {
   important: string;
 };
 
+export const skinRemovalLabel = "Видалення новоутворень";
+
 export const labResearchGroups = [
   {
     title: "Загальні аналізи та спеціалізовані панелі",

@@ -149,9 +149,28 @@
   transform: rotate(45deg);
 }
 
-.trigger:focus-visible,
 .toolbar input:focus-visible,
 .toolbar select:focus-visible,
+.trigger:focus-visible {
+  outline: none;
+}
+
+.specialty:has(select:focus-visible:not(:open))::before,
+.picker:has(details:not([open]) > .trigger:focus-visible)::before {
+  border-inline-start: 2px solid currentColor;
+}
+
+@media (forced-colors: active) {
+  .toolbar:has(input:focus-visible, select:focus-visible, .trigger:focus-visible) {
+    border-color: Highlight;
+  }
+
+  .toolbar select:focus-visible,
+  .trigger:focus-visible {
+    text-decoration: underline;
+  }
+}
+
 .links a:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -2px;
