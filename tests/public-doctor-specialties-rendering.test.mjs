@@ -114,6 +114,26 @@ test("both oncology links open the filtered directory when an oncologist is publ
   }
 });
 
+test("ultrasound directory links to the service for both entry points and the selected city", (t) => {
+  const search = t.mock.method(navigation, "useSearchParams");
+  const initialDoctors = [{ ...defaultDoctors[0], specialty: "Лікар УЗД" }];
+  function render(specialty, city) {
+    search.mock.mockImplementation(() => new URLSearchParams({ specialty }));
+    return renderToStaticMarkup(React.createElement(DoctorsDirectory, { initialDoctors, city }));
+  }
+
+  const service = "/services/ultrasound";
+  for (const specialty of ["Лікар-УЗД", "group:ultrasound"]) {
+    const prices = service + "#ultrasound-prices";
+    assert.match(linkContent(render(specialty), prices), /Ціни на УЗД/u);
+    assert.match(linkContent(render(specialty, "rivne"), prices), /Ціни на УЗД/u);
+    const branch = service + "#ultrasound-location-zviahel-shevchenka-41-1";
+    assert.match(linkContent(render(specialty, "zviahel"), branch), /УЗД у Звягелі/u);
+    assert.ok(!render(specialty, "kostopil").includes(service));
+  }
+  assert.ok(!render("all").includes(service));
+});
+
 test("pediatric allergy links keep their filter and open Rudenko’s bookable card", async (t) => {
   const otherDoctor = { ...defaultDoctors[0], specialty: "Кардіолог", patientGroups: ["adults"] };
   const catalog = [rudenko, otherDoctor];

@@ -8,6 +8,56 @@
   text-underline-offset: 3px;
 }
 
+.ultrasoundControls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.ultrasoundControls .toolbar {
+  margin-bottom: 0;
+}
+
+.ultrasoundControls .ultrasoundLink {
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+@media (min-width: 721px) and (max-width: 900px) {
+  .ultrasoundControls .toolbar {
+    --field-padding: 10px;
+    grid-template-columns: minmax(0, 1fr) 150px;
+  }
+}
+
+@media (max-width: 720px) {
+  .ultrasoundControls {
+    grid-template-columns: minmax(0, 1fr) min(46%, 148px);
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  .ultrasoundControls .toolbar {
+    grid-column: 1 / -1;
+  }
+
+  .ultrasoundControls .ultrasoundLink {
+    justify-self: start;
+    width: fit-content;
+    gap: 6px;
+    padding-inline: clamp(10px, 4vw, 18px);
+  }
+
+  .ultrasoundControls :global(.doctor-mobile-view-picker) {
+    margin: 0;
+  }
+
+  .ultrasoundControls :global(.doctor-mobile-view-picker) button {
+    padding-inline: 6px;
+  }
+}
+
 .toolbar {
   --field-padding: 16px;
   display: grid;

@@ -570,9 +570,9 @@ export default async function ServiceDetailPage({
               <span aria-hidden="true">/</span>
               <span>{service.shortTitle}</span>
             </nav>
-            <span className="section-kicker">Діагностика в реальному часі</span>
-            <h1 id="service-detail-title">{service.title}</h1>
-            <p>Детальне обстеження без променевого навантаження.</p>
+            <span className="section-kicker">Для дорослих і дітей</span>
+            <h1 id="service-detail-title">{service.title} ({service.shortTitle})</h1>
+            <p>Проводимо УЗД внутрішніх органів, судин і м’яких тканин, а також обстеження під час вагітності.</p>
             <div className="service-detail-actions">
               <Link className="book-button" href={bookingHref}>
                 Записатися <span>→</span>

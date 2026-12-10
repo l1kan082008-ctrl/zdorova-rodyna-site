@@ -258,8 +258,9 @@ export function DoctorsDirectory({
     picker.querySelector("summary")?.focus({ preventScroll: true });
   };
 
-  return (
-    <section className="doctors-directory-section" aria-label="Каталог лікарів">
+  const showUltrasoundLink = specialty === "group:ultrasound" && (!city || city === "rivne" || city === "zviahel");
+  const directoryControls = (
+    <div className={showUltrasoundLink ? cityStyles.ultrasoundControls : undefined}>
       <div className={cityStyles.toolbar}>
         <div className={cityStyles.search}>
           <label htmlFor="doctor-search">
@@ -330,8 +331,17 @@ export function DoctorsDirectory({
         )}
       </div>
 
+      {showUltrasoundLink && (
+        <Link
+          className={`outline-button ${cityStyles.ultrasoundLink}`}
+          href={city === "zviahel" ? "/services/ultrasound#ultrasound-location-zviahel-shevchenka-41-1" : "/services/ultrasound#ultrasound-prices"}
+        >
+          {city === "zviahel" ? "УЗД у Звягелі" : "Ціни на УЗД"} <span aria-hidden="true">→</span>
+        </Link>
+      )}
+
       <div className="doctor-mobile-view-picker" aria-label="Кількість карток лікарів на екрані">
-        <span>Вигляд</span>
+        {!showUltrasoundLink && <span>Вигляд</span>}
         <div role="group" aria-label="Оберіть щільність карток">
           {(
             [
@@ -354,7 +364,12 @@ export function DoctorsDirectory({
           ))}
         </div>
       </div>
+    </div>
+  );
 
+  return (
+    <section className="doctors-directory-section" aria-label="Каталог лікарів">
+      {directoryControls}
       {specialty === "group:cardiology" && (!city || city === "rivne") && (
         <Link href="/services/cardiology" className={cityStyles.serviceLink}>
           Консультація кардіолога у Рівному — вартість та запис
