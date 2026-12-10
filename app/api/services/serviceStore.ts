@@ -1,6 +1,6 @@
 import { initializeOnce } from "../../../lib/initializeOnce";
 import { env } from "@/lib/runtimeEnv";
-import { primaryServiceDetails } from "../../services/serviceData";
+import { getServiceDetail, primaryServiceDetails } from "../../services/serviceData";
 import { normalizeInternalHref, normalizeMediaUrl } from "@/lib/publicUrl";
 import { deleteMediaReference, normalizeMediaReference } from "@/lib/mediaStorage";
 
@@ -142,16 +142,18 @@ async function migrateServiceCard(slug: string, migration: string) {
   ]);
 }
 
-function rowToService(row: ServiceRow): ManagedService {
+function rowToService(row: ServiceRow, publicView: boolean): ManagedService {
   // Replace only the original borrowed artwork; keep admin images and stored data intact.
   const usesLegacyScreeningArtwork = row.slug === "screening-40"
     && !row.image_key
     && row.image_path === "/service-cards/family-glass-v3.jpg";
+  const usesLegacyRemovalTitle = publicView && row.slug === "wart-removal"
+    && ["Видалення бородавок", "Видалення новоутворень шкіри"].includes(row.short_title);
 
   return {
     id: row.id,
     slug: row.slug,
-    shortTitle: row.short_title,
+    shortTitle: usesLegacyRemovalTitle ? getServiceDetail(row.slug)?.shortTitle ?? row.short_title : row.short_title,
     cardDescription: row.card_description,
     href: row.href,
     imageKey: row.image_key,
@@ -238,7 +240,7 @@ export async function listManagedServices(options?: { includeInactive?: boolean 
           "SELECT * FROM managed_services WHERE active = 1 ORDER BY sort_order, short_title",
         )
         .all<ServiceRow>();
-  return (result.results ?? []).map(rowToService);
+  return (result.results ?? []).map(row => rowToService(row, !options?.includeInactive));
 }
 
 export async function createManagedService(payload: Partial<ManagedService>) {

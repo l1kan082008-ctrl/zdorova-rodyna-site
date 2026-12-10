@@ -17,7 +17,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { TurnstileField } from "./TurnstileField";
 import { clearPriceCalculatorSelection } from "../prices/calculatorSelection";
 import { type CenterLocation } from "../contacts/locationData";
-import { compatibleLocations, formatBookingPhone, serviceCategory, homeVisitService, isHomeVisitService, normalizeBookingService, homeVisitAddressComment } from "../../lib/bookingRequest";
+import { compatibleLocations, formatBookingPhone, serviceCategory, homeVisitService, isHomeVisitService, normalizeBookingService, homeVisitAddressComment, skinRemovalServiceName } from "../../lib/bookingRequest";
 import { usePublicDoctorSpecialties } from "./PublicDoctorSpecialtiesProvider";
 import { BookingStudySelect } from "./BookingStudySelect";
 import type { PriceItem } from "../prices/priceData";
@@ -27,7 +27,7 @@ import { assignedDoctorBookingLocations, doctorNameKey, isBookingDoctor, toDocto
 const services = [
   "МРТ", "КТ", "УЗД", "Лабораторні дослідження", "Консультації лікарів",
   "Кардіологія та діагностика серця", "Холтерівське моніторування ЕКГ",
-  homeVisitService, "Видалення бородавок",
+  homeVisitService, skinRemovalServiceName,
   "Проколювання вух", "Дерматоскопія родимок", "Перевірка слуху",
   "Сімейна медицина", "Комплекс досліджень",
 ];

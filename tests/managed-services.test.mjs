@@ -88,6 +88,24 @@ function seedLegacy(sqlite, store) {
   }
 }
 
+test("the legacy lesion-removal title is updated only for public cards and respects admin edits", async (context) => {
+  const { sqlite, store } = fixture(context);
+  const original = {
+    ...store.getDefaultManagedServices().find(item => item.slug === "wart-removal"),
+    shortTitle: "Видалення бородавок", showOnHome: false, showOnServicesPage: true, sortOrder: 43,
+  };
+  insert(sqlite, original);
+  const find = services => services.find(item => item.id === original.id);
+  assert.deepEqual(find(await store.listManagedServices()), { ...original, shortTitle: "Видалення новоутворень" });
+  assert.deepEqual(find(await store.listManagedServices({ includeInactive: true })), original);
+
+  const customTitle = "Радіохвильове видалення";
+  await store.updateManagedService(original.id, { shortTitle: customTitle });
+  assert.deepEqual(find(await store.listManagedServices()), { ...original, shortTitle: customTitle });
+  await store.updateManagedService(original.id, { active: false });
+  assert.equal(find(await store.listManagedServices()), undefined);
+});
+
 function holterDefaults(store, changes = {}) {
   return { ...store.getDefaultManagedServices().find((item) => item.slug === "holter"), ...changes };
 }

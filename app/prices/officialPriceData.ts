@@ -9,7 +9,8 @@ export const officialCatalogSource = {
   url: "owner-supplied:Прайс_Рівне 09.09.2026.docx",
   fetchedAt: "2026-09-15T00:00:00.000Z",
   version: "2026-09-09-rivne-reviewed",
-  itemCount: 741,
+  // Тарифи на видалення новоутворень оновлено за переліком DocDream від 10.12.2026.
+  itemCount: 743,
 } as const;
 
 export const officialCategoryOptions: ReadonlyArray<{
@@ -8553,35 +8554,35 @@ const officialPriceItemsBase: PriceItem[] = [
   },
   {
     "id": "official-256-004",
-    "name": "Видалення новоутворень (електрокоагуляція) одного новоутворення",
+    "name": "Електрокоагуляція — одна папілома або кондилома",
     "category": "medical",
     "categoryLabel": "Лікарські послуги",
     "amount": 300,
-    "aliases": [],
+    "aliases": ["Видалення новоутворень", "Видалення папілом"],
     "sortOrder": 673,
     "isActive": true,
     "turnaround": "Уточнюйте",
     "code": "2011"
   },
   {
-    "id": "official-256-005",
-    "name": "Видалення новоутворень (електрокоагуляція) 2-3 новоутворень",
+    "id": "official-256-021",
+    "name": "Електрокоагуляція — кожна наступна папілома",
     "category": "medical",
     "categoryLabel": "Лікарські послуги",
-    "amount": 500,
-    "aliases": [],
+    "amount": 150,
+    "aliases": ["Видалення новоутворень", "Видалення папілом"],
     "sortOrder": 674,
     "isActive": true,
     "turnaround": "Уточнюйте",
-    "code": "2012"
+    "code": "1296"
   },
   {
     "id": "official-256-006",
-    "name": "Видалення новоутворень (електрокоагуляція) 5-10 новоутворень",
+    "name": "Електрокоагуляція — 10 і більше папілом",
     "category": "medical",
     "categoryLabel": "Лікарські послуги",
-    "amount": 900,
-    "aliases": [],
+    "amount": 1500,
+    "aliases": ["Видалення новоутворень", "Видалення папілом"],
     "sortOrder": 675,
     "isActive": true,
     "turnaround": "Уточнюйте",
@@ -8625,11 +8626,11 @@ const officialPriceItemsBase: PriceItem[] = [
   },
   {
     "id": "official-256-010",
-    "name": "Видалення новоутворень шкіри (радіохвильовий метод) Перше новоутворення (папілом, невусів, «бородавок»)",
+    "name": "Радіохвильове видалення — одне доброякісне новоутворення",
     "category": "medical",
     "categoryLabel": "Лікарські послуги",
-    "amount": 500,
-    "aliases": [],
+    "amount": 700,
+    "aliases": ["Видалення новоутворень"],
     "sortOrder": 679,
     "isActive": true,
     "turnaround": "Уточнюйте",
@@ -8637,15 +8638,39 @@ const officialPriceItemsBase: PriceItem[] = [
   },
   {
     "id": "official-256-011",
-    "name": "Видалення новоутворень (радіохвильовий метод) кожні наступні видалення (папіломи, невуси та ін.)",
+    "name": "Радіохвильове видалення — кожне наступне доброякісне новоутворення",
     "category": "medical",
     "categoryLabel": "Лікарські послуги",
     "amount": 300,
-    "aliases": [],
+    "aliases": ["Видалення новоутворень"],
     "sortOrder": 680,
     "isActive": true,
     "turnaround": "Уточнюйте",
-    "code": "1296"
+    "code": "4062"
+  },
+  {
+    "id": "official-256-022",
+    "name": "Лазерне видалення — одне доброякісне новоутворення",
+    "category": "medical",
+    "categoryLabel": "Лікарські послуги",
+    "amount": 500,
+    "aliases": ["Видалення новоутворень"],
+    "sortOrder": 741,
+    "isActive": true,
+    "turnaround": "Уточнюйте",
+    "code": "2045"
+  },
+  {
+    "id": "official-256-023",
+    "name": "Лазерне видалення — кожне наступне доброякісне новоутворення",
+    "category": "medical",
+    "categoryLabel": "Лікарські послуги",
+    "amount": 250,
+    "aliases": ["Видалення новоутворень"],
+    "sortOrder": 742,
+    "isActive": true,
+    "turnaround": "Уточнюйте",
+    "code": "2046"
   },
   {
     "id": "official-256-012",

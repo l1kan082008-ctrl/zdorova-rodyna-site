@@ -519,6 +519,20 @@ function bookingUrl(params = {}) {
   return url.href;
 }
 
+test("current and earlier skin removal booking URLs select one service", context => {
+  const oldNames = ["Видалення бородавок", "Видалення новоутворень шкіри"];
+  const currentName = "Видалення новоутворень";
+  for (const requested of [...oldNames, currentName]) {
+    const h = harness(undefined, { url: bookingUrl({ service: requested }) });
+    context.after(h.dispose);
+    const select = serviceControl(h.render());
+    assert.equal(select.props.value, currentName);
+    const options = optionValues(select);
+    assert.equal(options.filter(value => value === currentName).length, 1);
+    assert.ok(oldNames.every(name => !options.includes(name)));
+  }
+});
+
 const screeningDoctor = {
   id: screening.screeningDoctorIds[1], name: "Тестова Лікарка Програми",
   branch: "м. Костопіль, тестова адреса", isActive: true,

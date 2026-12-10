@@ -21,17 +21,21 @@ import { SiteFooter, SiteHeader } from "../../components/SiteChrome";
 import { catalogItems } from "../../prices/priceData";
 import { proofreadPriceItem } from "../../prices/nameCorrections";
 import {
+  dermoscopyPriceIds,
   priceReferences,
   resolvePriceItem,
+  selectProcedurePrices,
   type PriceReference,
 } from "../../prices/priceReferences";
-import { getServiceDetail, serviceDetails, skinRemovalLabel } from "../serviceData";
+import { getServiceDetail, serviceDetails } from "../serviceData";
 import { FamilyDeclarationForm } from "./FamilyDeclarationForm";
 import { ConsultationExperience } from "./ConsultationExperience";
 import { CtServicePage } from "./CtServicePage";
 import { MriServicePage } from "./MriServicePage";
 import { HolterEquipment } from "./HolterEquipment";
 import { HolterPriceBooking } from "./HolterPriceBooking";
+import { WartRemovalPrices } from "./WartRemovalPrices";
+import { SkinRemovalFaq } from "./SkinRemovalFaq";
 import { HolterFaq, HolterOverview } from "./HolterInformation";
 import { holterSeoDescription, holterSeoImage, holterSeoTitle, holterStructuredData, holterUrl } from "../holterContent";
 import { LabInformation } from "./LabInformation";
@@ -151,7 +155,7 @@ export async function generateMetadata(
 
   if (slug === "wart-removal") {
     return {
-      title: `${service.title} — ціни та запис | Здорова Родина`,
+      title: `${service.title} у Рівному — ціни та запис | Здорова Родина`,
       description: service.lead,
     };
   }
@@ -306,15 +310,7 @@ export default async function ServiceDetailPage({
       ? catalogItems.map(proofreadPriceItem)
       : await listPublicPriceItems().catch(() => [])
     : [];
-  const procedureRows = isCinematicWartRemoval
-    ? [{ id: "official-256-010", label: "Перше новоутворення" }, { id: "official-256-011", label: "Кожне наступне новоутворення" }]
-    : [{ id: "official-256-002", label: "" }, { id: "official-256-003", label: "" }];
-  const procedurePrices = procedureRows.flatMap(({ id, label }) => {
-    const item = procedureCatalog.find(price => price.id === id);
-    return item && item.isActive !== false && Number.isFinite(item.amount) && item.amount >= 0
-      ? [{ id, name: label || item.name, amount: item.amount }]
-      : [];
-  });
+  const dermoscopyPrices = isCinematicDermoscopy ? selectProcedurePrices(procedureCatalog, dermoscopyPriceIds) : [];
   const earPiercingCatalog = isCinematicEarPiercing
     ? process.env.NODE_ENV === "development" && !process.env.DATABASE_URL?.trim()
       ? catalogItems.map(proofreadPriceItem)
@@ -896,7 +892,7 @@ export default async function ServiceDetailPage({
           <div
             className="wart-removal-cinematic-backdrop"
             role="img"
-            aria-label="Лікар природно тримає медичний інструмент для видалення бородавок біля руки пацієнта"
+            aria-label="Лікар тримає інструмент біля руки пацієнта"
           />
           <div className="wart-removal-cinematic-shade" aria-hidden="true" />
           <div className="wart-removal-cinematic-wave" aria-hidden="true">
@@ -923,18 +919,18 @@ export default async function ServiceDetailPage({
             <nav className="service-breadcrumbs" aria-label="Навігація">
               <Link href="/services">Послуги</Link>
               <span aria-hidden="true">/</span>
-              <span>{skinRemovalLabel}</span>
+              <span>{service.shortTitle}</span>
             </nav>
             <span className="section-kicker">Делікатна процедура</span>
-            <h1 id="service-detail-title">{skinRemovalLabel}</h1>
-            <p>Лікар огляне утворення та пояснить, чи підходить вам радіохвильове видалення.</p>
+            <h1 id="service-detail-title">{service.title}</h1>
+            <p>Зверніться на огляд бородавки, папіломи чи родимки. Лікар оцінить утворення та пояснить, чи варто його видаляти.</p>
             <div className="service-detail-actions">
               <Link className="book-button" href={bookingHref}>
-                Записатися <span>→</span>
+                Записатися на огляд <span aria-hidden="true">→</span>
               </Link>
-              <Link className="outline-button" href={priceHref}>
+              <a className="outline-button" href={priceHref}>
                 Переглянути вартість <span>→</span>
-              </Link>
+              </a>
             </div>
           </div>
         </section>
@@ -1245,7 +1241,7 @@ export default async function ServiceDetailPage({
           <UltrasoundPriceList items={cardiologyPriceItems.filter(item => item.isActive !== false && ["ultrasound", "doppler"].includes(item.category))} />
         </section>
       )}
-      {!isFamilyMedicine && !isConsultation && !isCinematicUltrasound ? (
+      {!isFamilyMedicine && !isConsultation && !isCinematicUltrasound && (isCardiology || service.facts.length > 0) ? (
       <section
         className={`service-facts${isCardiology ? " service-facts--booking" : ""}`}
         id={isCardiology ? "cardiology-services" : undefined}
@@ -1361,6 +1357,12 @@ export default async function ServiceDetailPage({
       ) : null}
 
       {isCinematicHolter && <HolterPriceBooking prices={holterPrices} locations={holterLocations} serviceName={service.title} priceHref={priceHref} />}
+      {isCinematicWartRemoval && (
+        <>
+          <WartRemovalPrices prices={procedureCatalog} />
+          <SkinRemovalFaq />
+        </>
+      )}
 
       {isConsultation ? (
         <ConsultationExperience />
@@ -1533,7 +1535,7 @@ export default async function ServiceDetailPage({
       </section>
       ) : null}
 
-      {!isCardiology && !isFamilyMedicine && !isConsultation && !isCinematicUltrasound && !isHomeNurse && service.slug !== "lab" ? (
+      {!isCardiology && !isFamilyMedicine && !isConsultation && !isCinematicUltrasound && !isHomeNurse && service.slug !== "lab" && service.process.length > 0 ? (
       <section className="service-process" aria-labelledby="service-process-title">
         <div>
           <span className="section-kicker">Послідовно і зрозуміло</span>
@@ -1573,18 +1575,18 @@ export default async function ServiceDetailPage({
             buttonLabel="Зателефонувати"
             ariaLabel="Аналізи без попереднього запису"
           />
-        ) : isCinematicDermoscopy || isCinematicWartRemoval ? (
+        ) : isCinematicDermoscopy ? (
           <ServiceBookingCta
             id={`${service.slug}-prices`}
             bookingHref={bookingHref}
-            title={isCinematicWartRemoval ? "Вартість видалення бородавок" : "Вартість дерматоскопії"}
-            description={isCinematicWartRemoval ? "Ціни на видалення радіохвильовим методом" : ""}
+            title="Вартість дерматоскопії"
+            description=""
             showKicker={false}
-            ariaLabel={isCinematicWartRemoval ? "Вартість видалення бородавок та запис" : "Вартість дерматоскопії та запис"}
+            ariaLabel="Вартість дерматоскопії та запис"
           >
-            {procedurePrices.length > 0 && (
+            {dermoscopyPrices.length > 0 && (
               <dl className="procedure-prices">
-                {procedurePrices.map(item => (
+                {dermoscopyPrices.map(item => (
                   <div key={item.id} data-price-item-id={item.id}>
                     <dt>{item.name}</dt>
                     <dd>{new Intl.NumberFormat("uk-UA").format(item.amount)} грн</dd>
@@ -1592,10 +1594,8 @@ export default async function ServiceDetailPage({
                 ))}
               </dl>
             )}
-            {procedurePrices.length < procedureRows.length && (
-              <p>{isCinematicWartRemoval
-                ? "Актуальну вартість видалення уточніть в адміністратора."
-                : "Вартість та доступність дерматоскопії уточніть в адміністратора."}</p>
+            {dermoscopyPrices.length < dermoscopyPriceIds.length && (
+              <p>Вартість та доступність дерматоскопії уточніть в адміністратора.</p>
             )}
           </ServiceBookingCta>
         ) : <ServiceBookingCta bookingHref={bookingHref} />

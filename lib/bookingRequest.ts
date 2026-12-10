@@ -34,12 +34,14 @@ export function formatBookingPhone(value: string) {
 }
 
 export const homeVisitService = "Медсестра додому";
+export const skinRemovalServiceName = "Видалення новоутворень";
 
 export function isHomeVisitService(service: string) {
   return [homeVisitService, "Виїзд медичної сестри додому", "Аналізи вдома"].includes(service.trim());
 }
 
 export function normalizeBookingService(service: string) {
+  if (["Видалення бородавок", "Видалення новоутворень шкіри"].includes(service.trim())) return skinRemovalServiceName;
   return isHomeVisitService(service) ? homeVisitService : service;
 }
 

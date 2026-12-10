@@ -7,6 +7,7 @@ import {
   type PriceItem,
 } from "../../prices/priceData";
 import { officialCatalogSource } from "../../prices/officialPriceData";
+import { migrateRemovalPrices } from "./removalMigration";
 import {
   DEFAULT_CITO_CATEGORIES,
   DEFAULT_CITO_SURCHARGE,
@@ -173,7 +174,11 @@ async function initializeSchemaTables() {
   const count = await env.DB.prepare(
     "SELECT COUNT(*) AS total FROM price_items",
   ).first<{ total: number }>();
-  if (Number(count?.total ?? 0) > 0 || process.env.BOOTSTRAP_DEFAULT_CONTENT !== "true") return;
+  if (Number(count?.total ?? 0) > 0) {
+    await migrateRemovalPrices(env.DB, catalogItems);
+    return;
+  }
+  if (process.env.BOOTSTRAP_DEFAULT_CONTENT !== "true") return;
 
   const statements = catalogItems.map((item, index) =>
     env.DB.prepare(

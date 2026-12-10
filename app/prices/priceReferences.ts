@@ -27,6 +27,15 @@ export function formatPrice(amount: number) {
   return `${new Intl.NumberFormat("uk-UA").format(amount)} ₴`;
 }
 
+export const dermoscopyPriceIds = ["official-256-002", "official-256-003"];
+
+export function selectProcedurePrices(catalog: PriceItem[], ids: readonly string[]): PriceItem[] {
+  return ids.flatMap(id => {
+    const item = catalog.find(price => price.id === id);
+    return item && item.isActive !== false && Number.isFinite(item.amount) && item.amount >= 0 ? [item] : [];
+  });
+}
+
 export const priceReferences = {
   holter: {
     id: "official-uzd-027",

@@ -24942,7 +24942,7 @@ body .service-preparation-list li > p { margin: 0; align-self: center; color: #5
   .family-declaration-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
-#dermoscopy-prices, #wart-removal-prices { scroll-margin-top: 110px; }
+#dermoscopy-prices { scroll-margin-top: 110px; }
 .procedure-prices { margin: 20px 0 0; }
 .procedure-prices > div {
   display: grid;
