@@ -18,7 +18,9 @@ function load(path, dependencies = {}) {
 }
 
 const jsx = (type, props) => ({ type, props });
-const branches = load("../lib/doctorBranches.ts");
+const branches = load("../lib/doctorBranches.ts", {
+  "./siteSettings.ts": load("../lib/siteSettings.ts"),
+});
 const Picker = load("../app/admin/doctors/DoctorBranchPicker.tsx", {
   react: { useId: () => "branches-test" },
   "react/jsx-runtime": { jsx, jsxs: jsx },

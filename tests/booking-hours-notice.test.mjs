@@ -175,7 +175,8 @@ function screeningHarness() {
   const pending = [];
   const component = load("../app/services/[slug]/ScreeningTherapistPicker.tsx", {
     react: h.react, "react/jsx-runtime": h.runtime,
-    "next/image": {}, "next/link": {},
+    "next/image": {},
+    "@/app/components/DoctorProfileLink": { DoctorProfileLink: "a" },
     "@/app/components/TurnstileField": {},
     "@/app/components/useBookingConfirmation": { useBookingConfirmation() {} },
     "@/app/components/BookingHoursNotice": h.notices,
