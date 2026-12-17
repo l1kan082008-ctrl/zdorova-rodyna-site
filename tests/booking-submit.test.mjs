@@ -92,6 +92,7 @@ function harness(responseOverride, options = {}) {
   selection.writePriceCalculatorCitoSelection(["test-ct"]);
   events.length = 0;
   const route = load("../app/api/bookings/route.ts", {
+    "@/lib/visitorTracking": { trackSavedBooking() {} },
     "@/lib/requestBody": load("../lib/requestBody.ts"),
     "@/lib/publicSubmissionSecurity": {
       isSameOriginSubmission: () => true,

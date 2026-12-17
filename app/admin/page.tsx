@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrafficOverview } from "./TrafficOverview";
 import styles from "./AdminDashboard.module.css";
 
 const cards = [
@@ -22,6 +23,8 @@ export default function AdminPage() {
         </div>
         <div className={styles.mark}>ЗР</div>
       </header>
+
+      <TrafficOverview />
 
       <section className={styles.grid} aria-label="Розділи адміністрування">
         {cards.map((card) => (

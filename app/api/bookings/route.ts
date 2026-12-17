@@ -5,6 +5,7 @@ import {
   verifyTurnstileIfConfigured,
 } from "@/lib/publicSubmissionSecurity";
 import { createBooking } from "./bookingStore";
+import { trackSavedBooking } from "@/lib/visitorTracking";
 import { sendBookingNotification } from "@/lib/bookingNotification";
 import { generateBookingReference } from "@/lib/bookingReference";
 import { formatBookingComment } from "@/lib/bookingDetails";
@@ -168,6 +169,8 @@ export async function POST(request: Request) {
       source,
       consentVersion,
     });
+
+    trackSavedBooking(request);
 
     try {
       await sendBookingNotification({

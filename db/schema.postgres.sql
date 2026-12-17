@@ -129,6 +129,13 @@ CREATE TABLE IF NOT EXISTS bookings (
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS category_override TEXT;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS edit_revision INTEGER NOT NULL DEFAULT 0;
 
+CREATE TABLE IF NOT EXISTS site_visitor_days (
+  day TEXT NOT NULL,
+  visitor_hash TEXT NOT NULL,
+  converted INTEGER NOT NULL DEFAULT 0 CHECK (converted IN (0, 1)),
+  PRIMARY KEY (day, visitor_hash)
+);
+
 CREATE TABLE IF NOT EXISTS admin_sessions (
   token_hash TEXT PRIMARY KEY,
   expires_at BIGINT NOT NULL,

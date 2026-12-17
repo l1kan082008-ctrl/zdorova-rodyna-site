@@ -45,6 +45,7 @@ const familyDoctor = { id: "isolated-doctor", name: "Тестовий лікар
 
 function harness(kind, options = {}) {
   const requests = [], stored = [], notifications = [], eventVisibility = [];
+  const savedCountsAtConversion = [];
   let committedTree;
   const window = { dataLayer: options.dataLayer ?? [], matchMedia: () => ({ matches: true }) };
   const document = { body: {} };
@@ -56,6 +57,7 @@ function harness(kind, options = {}) {
   } });
   const analytics = load("../lib/bookingAnalytics.ts", {}, { window });
   const route = load("../app/api/bookings/route.ts", {
+    "@/lib/visitorTracking": { trackSavedBooking() { savedCountsAtConversion.push(stored.length); } },
     "@/lib/requestBody": requestBody,
     "@/lib/publicSubmissionSecurity": {
       isSameOriginSubmission: () => true,
@@ -128,6 +130,7 @@ function harness(kind, options = {}) {
       "./PublicDoctorSpecialtiesProvider": { usePublicDoctorSpecialties: () => doctorCategories.doctorCategories },
       "./CloseIcon": {},
       "./SiteSettingsProvider": { useSiteSettings: () => siteSettings.defaultSiteSettings },
+      "../services/serviceData": { skinRemovalLabel: "Видалення новоутворень" },
       "@/lib/siteSettings": siteSettings,
       "@/lib/bookingRequest": bookingRequest,
       "react-dom": { createPortal: child => child },
@@ -191,7 +194,7 @@ function harness(kind, options = {}) {
   const success = () => nodes(render()).some(node => node.props?.className ===
     (kind === "callback" ? "support-dialog-success" : "family-declaration-success"));
   const hasError = () => nodes(render()).some(node => node.props?.role === "alert");
-  return { render, find, clickHandler, clickEvent, submit, nativeSubmit, release, success, hasError, requests, stored, notifications, window, eventVisibility, isClickPrevented: () => clickPrevented };
+  return { render, find, clickHandler, clickEvent, submit, nativeSubmit, release, success, hasError, requests, stored, savedCountsAtConversion, notifications, window, eventVisibility, isClickPrevented: () => clickPrevented };
 }
 
 for (const kind of ["callback", "family_declaration"]) {
@@ -283,12 +286,14 @@ for (const kind of ["callback", "family_declaration"]) {
     await handler(h.clickEvent());
     assert.equal(h.requests.length, 1);
     assert.deepEqual(h.stored, []);
+    assert.deepEqual(h.savedCountsAtConversion, []);
     assert.deepEqual(h.window.dataLayer, []);
     assert.equal(h.success(), false);
     assert.equal(h.find(node => node.props?.type === "submit").props.disabled, true);
     h.release();
     await pending;
     assert.equal(h.stored.length, 1);
+    assert.deepEqual(h.savedCountsAtConversion, [1], "server tracks one conversion after saving the booking");
     assert.equal(h.notifications.length, 1);
     assert.equal(h.notifications[0].reference, "MC-37642");
     assert.equal(h.stored[0].source, kind === "callback" ? "callback" : "family-declaration");
@@ -358,6 +363,7 @@ test("callback: closing before the response cannot emit an event for an unseen c
   h.release();
   await pending;
   assert.equal(h.stored.length, 1);
+  assert.deepEqual(h.savedCountsAtConversion, [1], "closing the dialog does not erase the saved conversion");
   assert.equal(h.success(), false);
   assert.deepEqual(h.window.dataLayer, []);
 });

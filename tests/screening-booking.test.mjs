@@ -34,6 +34,7 @@ function harness(options = {}) {
     branch: options.branch ?? screening.screeningAddress, isActive: true,
   };
   const route = load("../app/api/bookings/route.ts", {
+    "@/lib/visitorTracking": { trackSavedBooking() {} },
     "@/lib/screening40": screening,
     "@/lib/bookingDetails": details,
     "@/lib/bookingPricing": load("../lib/bookingPricing.ts", {

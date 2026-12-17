@@ -11,6 +11,7 @@ import "./page-spacing.css";
 import "./mobile-safe-area.css";
 import { Suspense } from "react";
 import { BookingLauncher } from "./components/BookingLauncher";
+import { VisitCounter } from "./components/VisitCounter";
 import { GlobalCalculator } from "./components/GlobalCalculator";
 import { SiteSettingsProvider } from "./components/SiteSettingsProvider";
 import { getSiteSettings } from "./api/settings/settingsStore";
@@ -109,6 +110,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         )}
       </head>
       <body>
+        {analyticsEnabled && process.env.DATABASE_URL && <VisitCounter />}
         {analyticsEnabled && (
           <noscript>
             <iframe

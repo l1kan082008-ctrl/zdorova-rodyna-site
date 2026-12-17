@@ -37,7 +37,7 @@ const payload = (extra = {}) => ({
 });
 
 function harness(options = {}) {
-  const state = { catalog: options.catalog ?? [study()], catalogCalls: 0, stored: [], notifications: [] };
+  const state = { catalog: options.catalog ?? [study()], catalogCalls: 0, stored: [], notifications: [], conversions: 0 };
   const pricing = load("../lib/bookingPricing.ts", {
     "./bookingDetails": details, "./imagingBooking": imaging,
     "../app/prices/priceData": { catalogItems: options.bundledCatalog ?? [study({ amount: 999 })] },
@@ -48,6 +48,7 @@ function harness(options = {}) {
     } },
   }, { process: { env: options.local ? {} : { DATABASE_URL: "isolated-test-placeholder" } }, console: { warn() {} } });
   const route = load("../app/api/bookings/route.ts", {
+    "@/lib/visitorTracking": { trackSavedBooking() { state.conversions++; } },
     "@/lib/requestBody": body, "@/lib/bookingDetails": details, "@/lib/bookingPricing": pricing,
     "@/lib/screening40": screening,
     "@/lib/publicSubmissionSecurity": {
@@ -67,6 +68,15 @@ function harness(options = {}) {
   }));
   return { state, pricing, submit };
 }
+
+test("only an actual save counts a conversion, even though the honeypot also returns 201", async () => {
+  const h = harness();
+  assert.equal((await h.submit({ website: "spam" })).status, 201);
+  assert.equal((await h.submit({ consent: false })).status, 400);
+  assert.equal(h.state.conversions, 0);
+  assert.equal((await h.submit()).status, 201);
+  assert.equal(h.state.conversions, 1);
+});
 
 test("single imaging bookings persist the current server price and notify the same snapshot", async () => {
   for (const item of [

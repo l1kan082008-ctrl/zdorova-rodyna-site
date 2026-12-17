@@ -1,0 +1,131 @@
+.panel {
+  container-type: inline-size;
+  padding: 20px 24px;
+  color: var(--admin-ink);
+  font-variant-numeric: tabular-nums;
+}
+.heading, .error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.heading h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.periods {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: calc(var(--admin-control-radius) + 4px);
+  background: var(--admin-canvas);
+}
+.periods button { flex: 1; }
+.table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  text-align: right;
+}
+.table th, .table td { padding: 14px 0 14px 12px; vertical-align: middle; }
+.table th:first-child { padding-left: 0; text-align: left; }
+.table thead th, .table small, .table th span, .note, .table .missing {
+  color: var(--admin-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.table thead th { padding-block: 10px; font-weight: 650; }
+.table tbody tr { border-block: 1px solid var(--admin-border); }
+.table tbody th { font-size: 15px; font-weight: 650; }
+.table th span { display: inline-block; margin-left: 12px; }
+.table td { font-size: 20px; font-weight: 650; line-height: 1.4; }
+.table small { display: none; }
+.table .conversion, .days .conversion { color: var(--admin-success); font-weight: 750; }
+.daily { margin-top: 20px; }
+.daily h3 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 650; }
+.paging { display: flex; gap: 4px; align-items: center; color: var(--admin-muted); font-size: 14px; font-weight: 600; }
+.paging > span { min-width: 9em; text-align: center; }
+.daily .periods { margin-inline-start: auto; }
+.daily .periods button { white-space: nowrap; flex: auto; }
+.days {
+  width: 100%;
+  margin-top: 8px;
+  text-align: right;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-weight: 600;
+}
+.days th, .days td { padding: 10px 0; }
+.days th:first-child { text-align: left; }
+.days thead th, .weekday { font-size: 13px; font-weight: 600; color: var(--admin-muted); }
+.days tbody tr { border-block: 1px solid var(--admin-border); }
+.days tbody tr:hover { background: var(--admin-panel-hover); }
+.days tbody th { font-weight: 600; }
+.weekday { margin-left: 8px; font-weight: 500; }
+.shortDate { display: none; }
+.volume { display: grid; align-items: center; grid-template-columns: 1fr minmax(5ch, auto); gap: 16px; }
+.volume span { display: block; height: 6px; background: var(--admin-canvas); border-radius: 4px; }
+.volume i { display: block; height: 100%; background: var(--admin-primary); border-radius: inherit; }
+@container (min-width: 601px) {
+  .days, .table { table-layout: fixed; }
+  :is(.days, .table) th:first-child { width: 31%; }
+  :is(.days, .table) th:nth-child(2) { width: 29%; }
+  :is(.days, .table) th:nth-child(3) { width: 23%; }
+  :is(.days, .table) th:last-child { width: 17%; }
+}
+.note { margin: 16px 0 0; }
+.message, .error { margin: 0; font-size: 15px; }
+.message { display: grid; place-items: center; min-height: 250px; color: var(--admin-muted); text-align: center; }
+.panel [aria-busy="true"] .message { min-height: 650px; }
+.error { margin-top: 16px; color: var(--admin-danger); }
+@container (max-width: 760px) {
+  .table th span { display: block; margin-left: 0; }
+}
+@container (max-width: 600px) {
+  .heading h2 { font-size: 20px; }
+  .periods { width: 100%; }
+  .periods button { min-width: 0; }
+  .table, .table tbody { display: block; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 4px;
+    padding-block: 14px;
+    border-top: 0;
+    text-align: left;
+  }
+  .table tbody th { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; flex-wrap: wrap; grid-column: 1 / -1; }
+  .table th, .table td { padding: 0; }
+  .table td { font-size: clamp(16px, 5cqi, 20px); overflow-wrap: anywhere; }
+  .table td:nth-child(3) { text-align: center; }
+  .table td:last-child { text-align: right; }
+  .table small { display: block; font-size: 12px; margin-bottom: 2px; }
+  .table .missing:last-child { grid-column: 1 / -1; text-align: left; font-size: 13px; }
+  .daily .heading { gap: 8px; }
+  .paging { margin-inline-start: auto; font-size: 13px; gap: 0; }
+  .paging > span { min-width: 0; }
+  .days { font-size: 14px; }
+  .days thead th { font-size: 12px; }
+  .volume { display: block; }
+  .volume span { display: none; }
+}
+@container (max-width: 420px) {
+  .daily h3 { font-size: 16px; }
+  .fullDate, .weekday { display: none; }
+  .shortDate { display: inline; }
+  .days thead th { font-size: clamp(11px, 3.7cqi, 12px); }
+}
+@container (max-width: 300px) {
+  .daily .periods { padding: 2px; gap: 0; }
+  .daily .periods button[data-variant] { padding-inline: 4px; font-size: 13px; }
+  .paging { width: 100%; justify-content: space-between; }
+}
+@media (max-width: 600px) {
+  .panel { padding: 16px; }
+}
