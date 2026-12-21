@@ -9,6 +9,7 @@ import "./close-controls.css";
 import "./service-banners.css";
 import "./page-spacing.css";
 import "./mobile-safe-area.css";
+import "./new-year.css";
 import { Suspense } from "react";
 import { BookingLauncher } from "./components/BookingLauncher";
 import { VisitCounter } from "./components/VisitCounter";

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 80" fill="none">
+  <defs>
+    <linearGradient id="velvet" x1="36" y1="11" x2="63" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff5241"/>
+      <stop offset=".42" stop-color="#ec2228"/>
+      <stop offset=".82" stop-color="#c81726"/>
+      <stop offset="1" stop-color="#921022"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="60" y1="40" x2="68" y2="61" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".51" stop-color="#fffaf3"/>
+      <stop offset="1" stop-color="#d1dcde"/>
+    </linearGradient>
+    <radialGradient id="pom" cx=".35" cy=".28" r=".68">
+      <stop stop-color="#fff"/>
+      <stop offset=".63" stop-color="#fffcf4"/>
+      <stop offset="1" stop-color="#d0dddf"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#velvet)" d="M12 39C15 19 25 4 42 3c17-1 29 5 39 16l17 21-67 24c-6-12-7-23-5-33l-9 11Z"/>
+  <path fill="#941125" d="M18 36c5-12 11-16 21-20-11 8-12 16-9 26l-4 3-1-13-6 8Z"/>
+  <path fill="#ff8770" opacity=".64" d="M22 20C33-2 61 2 73 16 57 6 40 4 22 20Z"/>
+  <path fill="#ff6751" d="M32 40c6-13 13-16 26-17-10 4-18 10-26 17Z"/>
+  <path fill="#9f0b20" opacity=".6" d="M30 54c14-16 35-23 59-24l8 11-66 21Z"/>
+  <path fill="url(#fur)" stroke="#d5dfe0" stroke-width="1.4" d="M25 57q1-4 6-5 1-4 7-5 3-4 8-4 4-4 9-4 4-3 9-3 4-3 10-2 5-3 10-1 6-2 10 0 7-1 9 3 6 1 6 7 3 6-1 10-1 5-8 4-6 2-10 0-5 2-10 1-5 3-10 2-4 3-9 3-4 4-9 4-2 4-8 5-2 5-8 5-6 3-10-2-5-2-4-8-3-6 3-10Z"/>
+  <path fill="white" d="M29 60q26-23 68-23-42 5-68 23Z"/>
+  <path fill="url(#pom)" stroke="#d5dfe0" stroke-width="1.2" d="M4 40q-1-5 4-7 2-5 8-4 5-2 9 3 5 2 4 8 3 5-2 9-2 6-8 5-5 4-10-1-6 0-6-7-3-3 1-6Z"/>
+</svg>
