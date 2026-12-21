@@ -35,9 +35,9 @@
   transform-origin: center top;
 }
 
-/* Keep the face centered when the square photo fills a tall card. */
-.doctor-portrait[src*="redko-kateryna.jpg"] {
-  object-position: 55% top;
+/* Center the face on narrow cards and retain headroom in the wider profile. */
+.doctor-portrait[src*="redko-kateryna-portrait.png"] {
+  object-position: 60% 23%;
 }
 
 /* Keep the full position readable in both mobile card densities. */

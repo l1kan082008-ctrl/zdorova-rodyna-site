@@ -191,7 +191,7 @@ export const doctorPhotoUrls: Record<string, string> = {
   "afonin-dmytro": "/doctors/afonin-dmytro.webp",
   "korolkova-olena": "/doctors/korolkova-olena.webp",
   "romanchuk-andrii": "/doctors/romanchuk-andrii.webp",
-  "redko-kateryna": "/doctors/redko-kateryna.jpg",
+  "redko-kateryna": "/doctors/redko-kateryna-portrait.png",
   "ponomarova-olena": "/doctors/ponomarova-olena.webp",
   "pysarchuk-taras": "/doctors/pysarchuk-taras.webp",
   "rudenko-iryna": "/doctors/rudenko-iryna-standing.webp",
@@ -295,7 +295,7 @@ export const defaultDoctors: Doctor[] = [
   {
     ...doctor("redko-kateryna", "Редько Катерина Юріївна", "Флеболог"),
     // Specialty: https://medsimeinyi.com.ua/likari
-    // Portrait: https://www.instagram.com/flebolog.redko/
+    // AI-restored portrait based on https://www.instagram.com/flebolog.redko/
     branch: "м. Рівне, вул. Володимира Стельмаха, 18-М",
     description: "Лікарка-хірург, флеболог. Консультує з питань варикозної хвороби та інших захворювань вен нижніх кінцівок.",
   },
