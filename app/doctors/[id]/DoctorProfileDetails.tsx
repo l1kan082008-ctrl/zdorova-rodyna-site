@@ -16,6 +16,7 @@ import {
   getFullLandscapePortrait,
   getDoctorReportingModalities,
   showDoctorSchedule,
+  showDoctorExperience,
   getDoctorExperienceLabel,
   getReportingPartner,
   formatDoctorConsultations,
@@ -94,7 +95,7 @@ export function DoctorProfileDetails({ doctor, returnTo }: DoctorProfileDetailsP
             {position && <p className="doctor-detail-lead">{position}</p>}
 
             <dl className="doctor-detail-facts">
-              {(!reportingPartner || getDoctorExperienceLabel(doctor, "")) && <div>
+              {showDoctorExperience(doctor) && <div>
                 <dt>Стаж роботи</dt>
                 <dd>
                   {getDoctorExperienceLabel(doctor, "Уточнюється")}

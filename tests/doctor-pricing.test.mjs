@@ -167,7 +167,7 @@ test("MRI partner experience labels survive database round trips", async (contex
   assert.equal(doctorData.getDoctorExperienceLabel(persisted), "Медична практика з 2008 року");
 });
 
-const releasedDoctorIds = ["chukanov-oleksandr", "subotina-olha", "rebryk-volodymyr", "marchenko-maksym", "bulchak-vadym"];
+const releasedDoctorIds = ["chukanov-oleksandr", "subotina-olha", "rebryk-volodymyr", "marchenko-maksym", "bulchak-vadym", "redko-kateryna"];
 
 test("doctor releases add only the prepared profiles and respect subsequent edits and deletion", async (context) => {
   const { store, DB } = fixture(context);
@@ -195,7 +195,7 @@ test("doctor releases add only the prepared profiles and respect subsequent edit
 test("doctor releases preserve existing unpublished profiles with the same names", async (context) => {
   const { store, DB } = fixture(context);
   const originals = [];
-  for (const name of ["Чуканов Олександр Миколайович", "Суботіна Ольга Сергіївна", "Ребрик Володимир Володимирович", "Марченко Максим Олександрович", "Бульчак Вадим Миколайович"]) {
+  for (const name of ["Чуканов Олександр Миколайович", "Суботіна Ольга Сергіївна", "Ребрик Володимир Володимирович", "Марченко Максим Олександрович", "Бульчак Вадим Миколайович", "Редько Катерина Юріївна"]) {
     originals.push(await store.createDoctor({ ...identity, name, isActive: false }));
   }
   const reopened = storeFor(DB);
@@ -213,7 +213,13 @@ test("new profiles respect earlier release markers and preserve edited consultat
   }
   const reopened = storeFor(DB);
   const doctors = await reopened.listDoctors({ includeInactive: true });
-  assert.deepEqual(doctors.map(({ id }) => id).sort(), ["bulchak-vadym", original.id, "marchenko-maksym"]);
+  assert.deepEqual(doctors.map(({ id }) => id).sort(), ["bulchak-vadym", original.id, "marchenko-maksym", "redko-kateryna"]);
+  const redko = doctors.find(({ id }) => id === "redko-kateryna");
+  assert.equal(redko.name, "Редько Катерина Юріївна");
+  assert.match(redko.specialty, /флеболог/iu);
+  assert.equal(redko.branch, "м. Рівне, вул. Володимира Стельмаха, 18-М");
+  assert.deepEqual([redko.consultationPrice, redko.repeatConsultationPrice], [null, null]);
+  assert.deepEqual(redko.schedule, {});
   const marchenko = doctors.find(({ id }) => id === "marchenko-maksym");
   assert.equal(doctorData.getDoctorExperienceLabel(marchenko), "У рентгенології з 2014 року");
   assert.equal(doctorData.getDoctorReportingModalities(marchenko), "КТ");

@@ -101,6 +101,11 @@ export function getRadiologyExperienceLabel(doctor: Pick<Doctor, "id">) {
   return year === undefined ? undefined : `У рентгенології з ${year} року`;
 }
 
+export function showDoctorExperience(doctor: Pick<Doctor, "id" | "experienceLabel" | "experienceYears">) {
+  if (doctor.id === "redko-kateryna" || doctor.id === "romanchuk-andrii") return false;
+  return !getReportingPartner(doctor) || Boolean(getDoctorExperienceLabel(doctor, ""));
+}
+
 export function getDoctorExperienceLabel(doctor: Pick<Doctor, "id" | "experienceLabel" | "experienceYears">, fallback = "Уточнюйте") {
   return getRadiologyExperienceLabel(doctor) ?? doctor.experienceLabel ?? getReportingPartner(doctor)?.experienceLabel ?? (doctor.experienceYears
     ? `${doctor.experienceYears} років`
@@ -186,6 +191,7 @@ export const doctorPhotoUrls: Record<string, string> = {
   "afonin-dmytro": "/doctors/afonin-dmytro.webp",
   "korolkova-olena": "/doctors/korolkova-olena.webp",
   "romanchuk-andrii": "/doctors/romanchuk-andrii.webp",
+  "redko-kateryna": "/doctors/redko-kateryna.jpg",
   "ponomarova-olena": "/doctors/ponomarova-olena.webp",
   "pysarchuk-taras": "/doctors/pysarchuk-taras.webp",
   "rudenko-iryna": "/doctors/rudenko-iryna-standing.webp",
@@ -286,6 +292,13 @@ export const defaultDoctors: Doctor[] = [
   doctor("afonin-dmytro", "Афонін Дмитро Миколайович", "Лікар УЗД, хірург, к.мед.н., доцент"),
   doctor("korolkova-olena", "Королькова Олена Віталіївна", "Лікар УЗД"),
   doctor("romanchuk-andrii", "Романчук Андрій Володимирович", "Флеболог"),
+  {
+    ...doctor("redko-kateryna", "Редько Катерина Юріївна", "Флеболог"),
+    // Specialty: https://medsimeinyi.com.ua/likari
+    // Portrait: https://www.instagram.com/flebolog.redko/
+    branch: "м. Рівне, вул. Володимира Стельмаха, 18-М",
+    description: "Лікарка-хірург, флеболог. Консультує з питань варикозної хвороби та інших захворювань вен нижніх кінцівок.",
+  },
   doctor("ponomarova-olena", "Пономарьова Олена Іванівна", "Ревматолог"),
   doctor("pysarchuk-taras", "Писарчук Тарас Валерійович", "Рентгенолог"),
   {

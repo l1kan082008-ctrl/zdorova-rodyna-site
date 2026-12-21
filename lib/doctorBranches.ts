@@ -27,12 +27,19 @@ export const rudenkoBooking = {
   notice: "Лікарка веде запис самостійно.",
 };
 
+const phlebologyPhone = "095 497 35 41";
+
 const phoneBookings = [
   rudenkoBooking,
   {
     id: "romanchuk-andrii",
-    phone: "095 497 35 41",
+    phone: phlebologyPhone,
     notice: "Лікар веде запис самостійно.",
+  },
+  {
+    id: "redko-kateryna",
+    phone: phlebologyPhone,
+    notice: "Графік прийому уточнюйте за телефоном.",
   },
 ];
 

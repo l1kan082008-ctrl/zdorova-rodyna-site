@@ -22,6 +22,7 @@ import {
   getFullLandscapePortrait,
   getDoctorReportingModalities,
   showDoctorSchedule,
+  showDoctorExperience,
   getDoctorExperienceLabel,
   getReportingPartner,
   mriReportingPartners,
@@ -502,7 +503,7 @@ export function DoctorsDirectory({
 
                 <div className="doctor-profile-content doctor-card-editorial-content">
                   <div className="doctor-card-facts">
-                    {(!reportingPartner || getDoctorExperienceLabel(doctor, "")) && <div>
+                    {showDoctorExperience(doctor) && <div>
                       <span>Досвід</span>
                       <strong>
                         {getDoctorExperienceLabel(doctor)}

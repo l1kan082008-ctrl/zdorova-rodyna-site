@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { splitDoctorBranches, joinDoctorBranches, doctorBookingHref } from "../lib/doctorBranches.ts";
+import { splitDoctorBranches, joinDoctorBranches, doctorBookingHref, getDoctorPhoneBooking } from "../lib/doctorBranches.ts";
 
 test("branch lists preserve commas inside full addresses and legacy single addresses", () => {
   const first = "м. Рівне, вул. Тестова, 1, каб. 219";
@@ -30,8 +30,16 @@ test("city booking can preselect a branch while direct telephone booking stays i
   assert.equal(link.searchParams.size, 3);
   assert.equal(link.hash, "#booking");
   assert.equal(doctorBookingHref({ id: "rudenko-iryna", name: "Руденко" }, undefined, "branch"), "tel:+380504268995");
-  const phlebologist = { id: "romanchuk-andrii", name: "Романчук Андрій Володимирович" };
-  assert.equal(doctorBookingHref(phlebologist), "tel:+380954973541");
-  assert.equal(doctorBookingHref(phlebologist, "Флеболог", "branch"), "tel:+380954973541");
-  assert.match(doctorBookingHref({ ...phlebologist, id: "another-doctor" }), /^\/contacts\?/);
+});
+
+test("both phlebologists use the same direct booking number with or without a branch", () => {
+  for (const phlebologist of [
+    { id: "romanchuk-andrii", name: "Романчук Андрій Володимирович" },
+    { id: "redko-kateryna", name: "Редько Катерина Юріївна" },
+  ]) {
+    assert.equal(getDoctorPhoneBooking(phlebologist.id)?.phone, "095 497 35 41");
+    assert.equal(doctorBookingHref(phlebologist), "tel:+380954973541");
+    assert.equal(doctorBookingHref(phlebologist, "Флеболог", "branch"), "tel:+380954973541");
+    assert.match(doctorBookingHref({ ...phlebologist, id: "another-doctor" }), /^\/contacts\?/);
+  }
 });

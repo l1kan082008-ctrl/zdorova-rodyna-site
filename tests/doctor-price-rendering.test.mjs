@@ -58,6 +58,19 @@ const bookingLinks = html => [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\
   .filter(({ url }) => url.pathname === '/contacts' && url.hash === '#booking');
 
 for (const [name, render] of surfaces) {
+  test(name + ': Redko and Romanchuk hide experience and keep phone booking', () => {
+    for (const id of ['redko-kateryna', 'romanchuk-andrii']) {
+      const doctor = defaultDoctors.find(item => item.id === id);
+      for (const experienceLabel of [undefined, 'Практикує з 2009 року']) {
+        const html = render({ ...doctor, experienceYears: 17, experienceLabel });
+        assert.doesNotMatch(text(html), /Досвід|Стаж роботи|17 років|Практикує з 2009 року/u, id);
+        assert.equal(html.match(/href="tel:\+380954973541"/g)?.length, name === 'directory' ? 2 : 1, id);
+      }
+    }
+    const regular = text(render({ ...baseline, experienceYears: 17, experienceLabel: undefined }));
+    assert.match(regular, name === 'directory' ? /Досвід 17 років/u : /Стаж роботи 17 років/u);
+  });
+
   test(name + ': Romanchuk and Rudenko have separate direct phone links instead of online booking', () => {
     for (const [id, phone, digits, notice] of [
       ['romanchuk-andrii', '095 497 35 41', '380954973541', 'Лікар веде запис самостійно.'],

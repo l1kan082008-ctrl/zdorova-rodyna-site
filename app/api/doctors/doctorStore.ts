@@ -174,7 +174,7 @@ async function initializeSchemaTables() {
 
 async function migrateDoctorProfiles() {
   const applied = await env.DB.prepare("SELECT id FROM doctor_migrations").all<{ id: string }>();
-  for (const doctorId of ["chukanov-oleksandr", "subotina-olha", "rebryk-volodymyr", "marchenko-maksym", "bulchak-vadym"]) {
+  for (const doctorId of ["chukanov-oleksandr", "subotina-olha", "rebryk-volodymyr", "marchenko-maksym", "bulchak-vadym", "redko-kateryna"]) {
     const migration = `${doctorId}-profile-v1`;
     if (applied.results.some(({ id }) => id === migration)) continue;
 
