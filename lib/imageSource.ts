@@ -6,6 +6,11 @@ const imageRedirectPaths = new Set([
 
 const optimizedBlobFolders = ["doctors", "locations", "services", "banners"];
 
+// Martyniuk's 1024×1536 WebP is already 130 KiB. Match this upload only so
+// replacement photos still get responsive sizes and the normal quality setting.
+const martyniukPortraitPath =
+  "/doctors/doctor-4b66d6f0-6b4e-416c-9905-cb6feae3750d/9f2a8eb9-bf9f-4d51-9b31-cc6fc51d27f8.webp";
+
 function trustedBlobUrl(src: string): URL | null {
   // Check the authority before URL normalization removes an explicit :443.
   if (!/^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com(?:[/?#]|$)/i.test(src)) return null;
@@ -44,6 +49,7 @@ export function canOptimizeImage(src: string): boolean {
   }
 
   const url = trustedBlobUrl(resolved);
+  if (url?.pathname === martyniukPortraitPath) return false;
   // Mirror next.config.ts remotePatterns without broadening the optimizer allowlist.
   return Boolean(url && !url.search && optimizedBlobFolders.some((folder) => url.pathname.startsWith(`/${folder}/`)));
 }
