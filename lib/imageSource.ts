@@ -37,6 +37,9 @@ export function resolveImageSource(src: string): string {
 
 export function canOptimizeImage(src: string): boolean {
   const resolved = resolveImageSource(src);
+  // Pochtar's 933×1400 WebP is already 32 KiB. Keep its detail even on small cards.
+  if (resolved === "/doctors/pochtar-kateryna.webp") return false;
+
   if (resolved.startsWith("/") && !resolved.startsWith("//")) {
     try {
       const url = new URL(resolved, "https://local.invalid");

@@ -78,6 +78,14 @@ test("optimizes local static assets and only supported direct Blob folders", () 
   }
 });
 
+test("serves Kateryna Pochtar's existing local WebP at full resolution", () => {
+  const portrait = "/doctors/pochtar-kateryna.webp";
+  assert.equal(resolveImageSource(portrait), portrait);
+  assert.equal(canOptimizeImage(portrait), false);
+  assert.equal(canOptimizeImage("/doctors/pochtar-kateryna-new.webp"), true);
+  assert.equal(canOptimizeImage(host + portrait), true);
+});
+
 test("serves Tetiana Martyniuk's full-size WebP without a second resize or encode", () => {
   const portrait = host + "/doctors/doctor-4b66d6f0-6b4e-416c-9905-cb6feae3750d/9f2a8eb9-bf9f-4d51-9b31-cc6fc51d27f8.webp";
   const photo = wrapped("/api/doctors/photo", portrait);
