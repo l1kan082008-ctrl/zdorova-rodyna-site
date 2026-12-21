@@ -11,6 +11,11 @@ export const weekDays = [
 export type DayKey = (typeof weekDays)[number]["key"];
 export type DoctorSchedule = Partial<Record<DayKey, string>>;
 export type DoctorPatientGroup = "adults" | "children";
+export const doctorReportingOptions = [
+  { value: "ct", label: "КТ" },
+  { value: "mri", label: "МРТ" },
+] as const;
+export type DoctorReportingModality = (typeof doctorReportingOptions)[number]["value"];
 
 export const doctorPatientGroupOptions: Array<{
   value: DoctorPatientGroup;
@@ -35,6 +40,8 @@ export type Doctor = {
   description: string;
   biography: string;
   patientGroups: DoctorPatientGroup[];
+  /** An absent value preserves the original profile. An empty list hides the row. */
+  reportingModalities?: DoctorReportingModality[];
   schedule: DoctorSchedule;
   photoUrl: string;
 };
@@ -77,7 +84,8 @@ export function getFullLandscapePortrait(doctor: Pick<Doctor, "id" | "photoUrl">
     : undefined;
 }
 
-const radiologyStartYears = new Map<string, number>([
+// Existing CT profiles without a saved reporting selection retain their original label.
+const legacyCtRadiologists = new Map<string, number>([
   ["pysarchuk-taras", 2016],
   ["zhyber-kostiantyn", 2017],
   ["verchenko-dmytro", 2021],
@@ -89,7 +97,7 @@ const radiologyStartYears = new Map<string, number>([
 
 export function getRadiologyExperienceLabel(doctor: Pick<Doctor, "id">) {
   if (doctor.id === "rohalskyi-vitalii") return "Медична практика з 2013 року";
-  const year = radiologyStartYears.get(doctor.id);
+  const year = legacyCtRadiologists.get(doctor.id);
   return year === undefined ? undefined : `У рентгенології з ${year} року`;
 }
 
@@ -100,22 +108,41 @@ export function getDoctorExperienceLabel(doctor: Pick<Doctor, "id" | "experience
 }
 
 // Organisational positions are separate from medical specialties and filters.
-export function getDoctorPosition(doctor: Pick<Doctor, "id">): string | null {
+export function getDoctorPosition(doctor: Pick<Doctor, "id" | "reportingModalities">): string | null {
   if (doctor.id === ctReportingPartner.id) return "Керівник відділу розвитку та якості медичних послуг";
   if (doctor.id === "deresh-nataliia") return "Завідувачка діагностичного центру LifeScan";
   const reportingPartner = getMriReportingPartner(doctor);
-  if (reportingPartner) return reportingPartner.organization ? `${reportingPartner.organization} · опис МРТ` : "Опис МРТ";
+  if (reportingPartner && doctor.reportingModalities === undefined) {
+    return reportingPartner.organization ? `${reportingPartner.organization} · опис МРТ` : "Опис МРТ";
+  }
   return doctor.id === "rohalskyi-vitalii"
     ? "Завідувач відділення рентгенології"
     : null;
 }
 
-export function getDoctorReportingModalities(doctor: Pick<Doctor, "id">): string | null {
-  if (doctor.id === ctReportingPartner.id) return "КТ";
-  if (doctor.id === "rohalskyi-vitalii") return "КТ та МРТ";
-  return ["pysarchuk-taras", "zhyber-kostiantyn", "verchenko-dmytro", "novak-bohdana", "subotina-olha", "rebryk-volodymyr", "marchenko-maksym"].includes(doctor.id)
-    ? "КТ"
-    : null;
+export function isDoctorRadiologist(doctor: Pick<Doctor, "specialty">) {
+  return /рентгенолог|радіолог|radiolog/iu.test(doctor.specialty);
+}
+
+type ReportingDoctor = Pick<Doctor, "id" | "specialty" | "reportingModalities">;
+
+export function getDoctorReportingSelection(doctor: ReportingDoctor): DoctorReportingModality[] {
+  if (!isDoctorRadiologist(doctor)) return [];
+  if (doctor.reportingModalities !== undefined) return doctor.reportingModalities;
+  if (doctor.id === "rohalskyi-vitalii") return ["ct", "mri"];
+  if (doctor.id === ctReportingPartner.id || legacyCtRadiologists.has(doctor.id)) return ["ct"];
+  return [];
+}
+
+export function getDoctorReportingModalities(doctor: ReportingDoctor): string | null {
+  const selected = getDoctorReportingSelection(doctor);
+  return doctorReportingOptions.filter(({ value }) => selected.includes(value)).map(({ label }) => label).join(" та ") || null;
+}
+
+export function showDoctorSchedule(doctor: ReportingDoctor) {
+  // Clearing the reporting row must not turn it into an appointment schedule.
+  return !isDoctorRadiologist(doctor) ||
+    (doctor.reportingModalities === undefined && !getDoctorReportingSelection(doctor).length);
 }
 
 export const DEFAULT_DOCTOR_SORT_ORDER = 1000;

@@ -44,6 +44,7 @@ const fieldLabels: Record<string, string> = {
   description: "опис",
   biography: "біографія",
   patientGroups: "групи пацієнтів",
+  reportingModalities: "що описує лікар",
   schedule: "графік",
   eyebrow: "рубрика",
   text: "текст",

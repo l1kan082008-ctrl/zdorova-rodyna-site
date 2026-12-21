@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { doctorAcademicStatusOptions, doctorProfileDraft, getDoctorAcademicStatus, getDoctorSpecialties, getSpecialtyOptions, splitSpecialties, upgradeLegacyDoctorDraft, withDoctorAcademicStatus, withDoctorSpecialties } from "../app/admin/doctors/doctorFormState.ts";
+import { doctorAcademicStatusOptions, doctorProfileDraft, getDoctorAcademicStatus, getDoctorSpecialties, getSpecialtyOptions, reportingModalitiesForSave, splitSpecialties, upgradeLegacyDoctorDraft, withDoctorAcademicStatus, withDoctorSpecialties } from "../app/admin/doctors/doctorFormState.ts";
 
 const doctor = {
   id: "test-doctor", name: "Тестова Лікарка", specialty: "Кардіолог, терапевт",
@@ -8,6 +8,45 @@ const doctor = {
   branch: "Стара адреса прийому", description: "", biography: "",
   patientGroups: ["adults"], schedule: { mon: "09:00–15:00" }, photoUrl: "",
 };
+
+test("reporting selections retain defaults until edited and support hiding or restoring the row", () => {
+  const radiologist = { ...doctor, id: "chukanov-oleksandr", specialty: "Рентгенолог, доцент" };
+  const draft = doctorProfileDraft(radiologist);
+  assert.deepEqual(draft.reportingModalities, ["ct"]);
+  assert.equal(reportingModalitiesForSave(draft, draft), undefined);
+  const both = doctorProfileDraft({ ...radiologist, id: "rohalskyi-vitalii" });
+  assert.deepEqual(both.reportingModalities, ["ct", "mri"]);
+  const hidden = doctorProfileDraft({ ...radiologist, reportingModalities: [] });
+  assert.deepEqual(reportingModalitiesForSave(hidden, draft), []);
+  assert.deepEqual(reportingModalitiesForSave(draft, hidden), ["ct"]);
+  assert.deepEqual(reportingModalitiesForSave({ ...hidden, reportingModalities: ["mri"] }), ["mri"]);
+  assert.deepEqual(reportingModalitiesForSave({ ...draft, specialty: "Терапевт" }, draft), []);
+  assert.equal(reportingModalitiesForSave({ ...draft, specialty: "Терапевт" }), undefined);
+});
+
+test("legacy MRI partners can clear the preselected MRI in a single save", () => {
+  for (const id of ["ahii-vladyslava", "chumak-anatolii", "deresh-nataliia", "pavliuk-romanna", "pyzhuk-mariia", "radchenko-kateryna"]) {
+    const partner = { ...doctor, id, specialty: "Рентгенолог" };
+    const baseline = doctorProfileDraft(partner);
+    assert.deepEqual(baseline.reportingModalities, ["mri"]);
+    assert.equal(reportingModalitiesForSave(baseline, baseline), undefined);
+    const cleared = doctorProfileDraft({ ...partner, reportingModalities: [] });
+    assert.deepEqual(cleared.reportingModalities, []);
+    assert.deepEqual(reportingModalitiesForSave(cleared, baseline), []);
+    assert.deepEqual(doctorProfileDraft({ ...partner, reportingModalities: ["ct"] }).reportingModalities, ["ct"]);
+    assert.deepEqual(doctorProfileDraft({ ...partner, specialty: "Невролог" }).reportingModalities, []);
+  }
+});
+
+test("an older profile draft inherits the saved reporting selection without losing its edits", () => {
+  const baseline = doctorProfileDraft({ ...doctor, specialty: "Рентгенолог", reportingModalities: ["mri"] });
+  const old = { ...baseline };
+  delete old.reportingModalities;
+  const raw = JSON.stringify({ version: 1, baseline: JSON.stringify(old), value: { ...old, description: "Чернетка" } });
+  const upgraded = JSON.parse(upgradeLegacyDoctorDraft(raw, baseline));
+  assert.deepEqual(upgraded.value, { ...baseline, description: "Чернетка" });
+  assert.equal(upgraded.baseline, JSON.stringify(baseline));
+});
 
 test("draft preserves both prices, including zero and unspecified values", () => {
   const draft = doctorProfileDraft(doctor);

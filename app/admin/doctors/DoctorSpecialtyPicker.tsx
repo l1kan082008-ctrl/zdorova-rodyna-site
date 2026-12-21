@@ -21,6 +21,7 @@ export default function DoctorSpecialtyPicker({ value, options, onChange, onCrea
   const [saveError, setSaveError] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
   const savingRef = useRef(false);
+  const pickerRef = useRef<HTMLFieldSetElement>(null);
   const valueRef = useRef(value);
   const searchRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -33,6 +34,21 @@ export default function DoctorSpecialtyPicker({ value, options, onChange, onCrea
   const canCreate = customOption && !isSpecialtyQualifier(customOption) && !allOptions.some((known) => specialtyKey(known) === specialtyKey(customOption));
 
   useEffect(() => { valueRef.current = value; }, [value]);
+
+  useEffect(() => {
+    if (!open) return;
+    // Closing on blur moves the following controls between pointerdown and click.
+    function closeOutside(event: MouseEvent | KeyboardEvent) {
+      if (event instanceof KeyboardEvent && event.key !== "Tab") return;
+      if (event.target instanceof Node && !pickerRef.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("click", closeOutside);
+    document.addEventListener("keyup", closeOutside);
+    return () => {
+      document.removeEventListener("click", closeOutside);
+      document.removeEventListener("keyup", closeOutside);
+    };
+  }, [open]);
 
   useEffect(() => {
     searchRef.current?.setCustomValidity(hasSpecialty ? "" : "Оберіть принаймні одну спеціальність.");
@@ -69,11 +85,9 @@ export default function DoctorSpecialtyPicker({ value, options, onChange, onCrea
 
   return (
     <fieldset
+      ref={pickerRef}
       className={styles.specialtyPicker}
       disabled={disabled || saving}
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
-      }}
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {
           event.preventDefault();

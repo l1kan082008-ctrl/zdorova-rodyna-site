@@ -58,6 +58,23 @@ const bookingLinks = html => [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\
   .filter(({ url }) => url.pathname === '/contacts' && url.hash === '#booking');
 
 for (const [name, render] of surfaces) {
+  test(name + ': Romanchuk and Rudenko have separate direct phone links instead of online booking', () => {
+    for (const [id, phone, digits, notice] of [
+      ['romanchuk-andrii', '095 497 35 41', '380954973541', 'Лікар веде запис самостійно.'],
+      ['rudenko-iryna', '050 426 89 95', '380504268995', 'Лікарка веде запис самостійно.'],
+    ]) {
+      const doctor = defaultDoctors.find(item => item.id === id);
+      const html = render({ ...doctor, schedule: {} });
+      const calls = [...html.matchAll(/href="(tel:[^"]+)"/g)].map(match => match[1]);
+      assert.deepEqual(calls, Array(name === 'directory' ? 2 : 1).fill('tel:+' + digits));
+      assert.ok(text(html).includes('Зателефонувати ' + phone));
+      assert.ok(text(html).includes(notice));
+      assert.doesNotMatch(text(html), /Записатися/);
+      assert.equal(bookingLinks(html).length, 0);
+      if (name === 'directory') assert.ok(html.includes('aria-label="Зателефонувати ' + phone + '"'));
+    }
+  });
+
   test(name + ': all four programme doctors retain normal booking and offer preselected screening booking', () => {
     for (const [id, doctorName] of screeningDoctors) {
       const doctor = { ...baseline, id, name: doctorName, specialty: 'Сімейний лікар, терапевт' };
@@ -109,6 +126,22 @@ for (const [name, render] of surfaces) {
       assert.ok(text(html).includes(fact));
       assert.ok(!text(html).includes(address));
     }
+  });
+  test(name + ': reporting selections override the original row without enabling a schedule or booking', () => {
+    const doctor = { ...baseline, id: 'chukanov-oleksandr', specialty: 'Рентгенолог', schedule: { mon: '09:00–15:00' } };
+    for (const [reportingModalities, label] of [
+      [undefined, 'КТ'], [['ct'], 'КТ'], [['mri'], 'МРТ'], [['mri', 'ct'], 'КТ та МРТ'], [[], null],
+    ]) {
+      const html = render({ ...doctor, reportingModalities });
+      const rows = [...html.matchAll(/Що описує лікар<\/(?:span|dt)>\s*<(?:strong|dd)>([^<]+)</gu)];
+      assert.deepEqual(rows.map(row => row[1]), label ? [label] : []);
+      assert.doesNotMatch(text(html), /Графік роботи|Години роботи|Графік на тиждень|09:00|Записатися/u);
+      assert.match(text(html), /Співпраця/u);
+    }
+    const partner = { ...doctor, id: 'ahii-vladyslava', reportingModalities: ['ct'] };
+    assert.match(text(render(partner)), /Що описує лікар КТ/u);
+    assert.doesNotMatch(text(render(partner)), /МРТ|Напрям роботи/u);
+    assert.doesNotMatch(text(render({ ...partner, specialty: 'Кардіолог' })), /Що описує лікар/u);
   });
   test(name + ': missing prices hide the full price block and retain booking', () => {
     const doctor = { ...baseline };

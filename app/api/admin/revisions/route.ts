@@ -4,7 +4,7 @@ import { parseDoctorIsActive, parseDoctorSortOrder } from "@/lib/doctorPublicati
 import { getDefaultDoctorSortOrder } from "../../../doctors/doctorData";
 import { isAuthorizedAdmin, unauthorizedAdminResponse } from "../adminAuth";
 import { createBanner, listBanners, updateBanner } from "../../banners/bannerStore";
-import { createDoctor, getDoctorById, updateDoctor } from "../../doctors/doctorStore";
+import { createDoctor, getDoctorById, parseDoctorReportingModalities, updateDoctor } from "../../doctors/doctorStore";
 import { createLocation, listLocations, updateLocation } from "../../locations/locationStore";
 import {
   createManagedPriceItem,
@@ -23,6 +23,7 @@ import type { CenterLocation } from "../../../contacts/locationData";
 import type { DoctorPatientGroup, DoctorSchedule } from "../../../doctors/doctorData";
 import type { CategoryId } from "../../../prices/priceData";
 import {
+  doctorRevisionSnapshot,
   getContentRevision,
   listContentRevisions,
   parseContentEntityType,
@@ -46,8 +47,10 @@ async function getCurrentSnapshot(entityType: ContentEntityType, entityId: strin
   switch (entityType) {
     case "banner":
       return (await listBanners()).find((item) => item.id === entityId) ?? null;
-    case "doctor":
-      return await getDoctorById(entityId, { includeInactive: true });
+    case "doctor": {
+      const doctor = await getDoctorById(entityId, { includeInactive: true });
+      return doctor && doctorRevisionSnapshot(doctor);
+    }
     case "service":
       return (await listManagedServices({ includeInactive: true }))
         .find((item) => item.id === entityId) ?? null;
@@ -59,9 +62,13 @@ async function getCurrentSnapshot(entityType: ContentEntityType, entityId: strin
 }
 
 function doctorValues(snapshot: Record<string, unknown>) {
+  const specialty = String(snapshot.specialty ?? "").trim();
   return {
     name: String(snapshot.name ?? "").trim(),
-    specialty: String(snapshot.specialty ?? "").trim(),
+    specialty,
+    reportingModalities: snapshot.reportingModalities === null
+      ? null
+      : parseDoctorReportingModalities(snapshot.reportingModalities, specialty),
     experienceYears: typeof snapshot.experienceYears === "number"
       ? Math.max(0, Math.round(snapshot.experienceYears))
       : null,

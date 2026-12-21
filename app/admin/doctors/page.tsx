@@ -5,6 +5,7 @@ import {
   FormEvent,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -21,7 +22,7 @@ import DoctorSpecialtyCatalog from "./DoctorSpecialtyCatalog";
 import { useDoctorSpecialtyCatalog, type SaveDoctorSpecialty } from "./useDoctorSpecialtyCatalog";
 import DoctorAcademicStatusPicker from "./DoctorAcademicStatusPicker";
 import DoctorBranchPicker from "./DoctorBranchPicker";
-import { doctorProfileDraft, getSpecialtyOptions, upgradeLegacyDoctorDraft, type DoctorProfileDraft } from "./doctorFormState";
+import { doctorProfileDraft, getSpecialtyOptions, reportingModalitiesForSave, upgradeLegacyDoctorDraft, type DoctorProfileDraft } from "./doctorFormState";
 import styles from "./doctors.module.css";
 import AdminNavigation from "../AdminNavigation";
 import {
@@ -29,10 +30,13 @@ import {
   compareDoctors,
   defaultDoctors,
   doctorPatientGroupOptions,
+  doctorReportingOptions,
   getDoctorInitials,
+  isDoctorRadiologist,
   weekDays,
   type Doctor,
   type DoctorPatientGroup,
+  type DoctorReportingModality,
   type DoctorSchedule,
 } from "../../doctors/doctorData";
 import { useAdminSafeSave } from "../useAdminSafeSave";
@@ -135,8 +139,37 @@ function DoctorPriceVisibilityField({ checked, onChange }: { checked: boolean; o
   );
 }
 
-type NewDoctorDraft = Pick<DoctorProfileDraft, "name" | "specialty" | "branch" | "consultationPrice" | "repeatConsultationPrice" | "isActive" | "sortOrder" | "showConsultationPriceOnRequest">;
-const emptyNewDoctorDraft: NewDoctorDraft = { name: "", specialty: "", branch: "", consultationPrice: "", repeatConsultationPrice: "", isActive: true, sortOrder: String(DEFAULT_DOCTOR_SORT_ORDER), showConsultationPriceOnRequest: false };
+function DoctorReportingField({ value, onChange }: {
+  value: DoctorReportingModality[];
+  onChange: (value: DoctorReportingModality[]) => void;
+}) {
+  const hintId = useId();
+  return (
+    <fieldset className={styles.academicPicker} aria-describedby={hintId}>
+      <legend>Що описує лікар</legend>
+      <p id={hintId} className={styles.fieldHint}>Зніміть обидві позначки, щоб приховати рядок у картці та профілі лікаря.</p>
+      <div className={styles.reportingOptions}>
+        {doctorReportingOptions.map(option => (
+          <label key={option.value} className={styles.specialtyOption}>
+            <input
+              type="checkbox"
+              checked={value.includes(option.value)}
+              onChange={event => {
+                const next = doctorReportingOptions.map(item => item.value)
+                  .filter(item => item === option.value ? event.target.checked : value.includes(item));
+                onChange(next);
+              }}
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+type NewDoctorDraft = Pick<DoctorProfileDraft, "name" | "specialty" | "branch" | "consultationPrice" | "repeatConsultationPrice" | "isActive" | "sortOrder" | "showConsultationPriceOnRequest" | "reportingModalities">;
+const emptyNewDoctorDraft: NewDoctorDraft = { name: "", specialty: "", branch: "", consultationPrice: "", repeatConsultationPrice: "", isActive: true, sortOrder: String(DEFAULT_DOCTOR_SORT_ORDER), showConsultationPriceOnRequest: false, reportingModalities: [] };
 
 function CreateDoctorForm({ specialtyOptions, onCreateSpecialty, branches, onCreated, onCancel, onRegisterGuard }: {
   specialtyOptions: string[];
@@ -167,6 +200,7 @@ function CreateDoctorForm({ specialtyOptions, onCreateSpecialty, branches, onCre
         body: JSON.stringify({
           name: draft.name.trim(),
           specialty: draft.specialty,
+          reportingModalities: reportingModalitiesForSave(draft),
           branch: draft.branch,
           consultationPrice: draft.consultationPrice === "" ? null : Number(draft.consultationPrice),
           repeatConsultationPrice: draft.repeatConsultationPrice === "" ? null : Number(draft.repeatConsultationPrice),
@@ -235,6 +269,7 @@ function CreateDoctorForm({ specialtyOptions, onCreateSpecialty, branches, onCre
               <input type="number" min="0" max="100000" step="1" value={draft.repeatConsultationPrice} onChange={(event) => update("repeatConsultationPrice", event.target.value)} placeholder="Не вказано" />
             </label>
           </div>
+          {isDoctorRadiologist(draft) && <DoctorReportingField value={draft.reportingModalities} onChange={value => update("reportingModalities", value)} />}
           <DoctorAcademicStatusPicker value={draft.specialty} onChange={(value) => update("specialty", value)} disabled={busy} />
           <DoctorPriceVisibilityField checked={draft.showConsultationPriceOnRequest} onChange={(value) => update("showConsultationPriceOnRequest", value)} />
           <DoctorPublicationFields isActive={draft.isActive} sortOrder={draft.sortOrder} onActiveChange={(value) => update("isActive", value)} onOrderChange={(value) => update("sortOrder", value)} />
@@ -271,6 +306,7 @@ function DoctorEditor({
 }) {
   const [name, setName] = useState(doctor.name);
   const [specialty, setSpecialty] = useState(doctor.specialty);
+  const [reportingModalities, setReportingModalities] = useState(() => doctorProfileDraft(doctor).reportingModalities);
   const [experienceYears, setExperienceYears] = useState(
     doctor.experienceYears?.toString() ?? "",
   );
@@ -315,6 +351,7 @@ function DoctorEditor({
     isActive,
     sortOrder,
     showConsultationPriceOnRequest,
+    reportingModalities,
   }), [
     biography,
     branch,
@@ -330,11 +367,13 @@ function DoctorEditor({
     isActive,
     sortOrder,
     showConsultationPriceOnRequest,
+    reportingModalities,
   ]);
 
   const applyProfileDraft = useCallback((restored: DoctorProfileDraft) => {
     setName(restored.name);
     setSpecialty(restored.specialty);
+    setReportingModalities(restored.reportingModalities);
     setExperienceYears(restored.experienceYears);
     setConsultationPrice(restored.consultationPrice ?? "");
     setRepeatConsultationPrice(restored.repeatConsultationPrice ?? "");
@@ -360,6 +399,7 @@ function DoctorEditor({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ...draft,
+          reportingModalities: reportingModalitiesForSave(draft, baseline),
           sortOrder: Number(draft.sortOrder),
           experienceYears: draft.experienceYears
             ? Number(draft.experienceYears)
@@ -388,7 +428,7 @@ function DoctorEditor({
     } finally {
       setSaving(false);
     }
-  }, [applyProfileDraft, draft, onUpdated, saving, specialtySavingRef]);
+  }, [applyProfileDraft, baseline, draft, onUpdated, saving, specialtySavingRef]);
 
   const requestProfileSave = useCallback(() => {
     if (specialtySavingRef.current) return;
@@ -620,6 +660,7 @@ function DoctorEditor({
           </label>
         </div>
 
+        {isDoctorRadiologist(draft) && <DoctorReportingField value={reportingModalities} onChange={setReportingModalities} />}
         <DoctorAcademicStatusPicker value={specialty} onChange={setSpecialty} disabled={busy} />
         <DoctorPriceVisibilityField checked={showConsultationPriceOnRequest} onChange={setShowConsultationPriceOnRequest} />
 

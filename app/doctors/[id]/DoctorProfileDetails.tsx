@@ -15,6 +15,7 @@ import {
   getDoctorPosition,
   getFullLandscapePortrait,
   getDoctorReportingModalities,
+  showDoctorSchedule,
   getDoctorExperienceLabel,
   getReportingPartner,
   formatDoctorConsultations,
@@ -100,7 +101,7 @@ export function DoctorProfileDetails({ doctor, returnTo }: DoctorProfileDetailsP
                 </dd>
               </div>}
               {canBookDoctorConsultation(doctor) && (<div><dt>Приймає</dt><dd>{getDoctorPatientGroups(doctor.patientGroups ?? [])}</dd></div>)}
-              {reportingPartner ? (
+              {reportingPartner && (reportingPartner.organization || doctor.reportingModalities === undefined) ? (
                 <div>
                   <dt>{reportingPartner.organization ? "Співпраця" : "Напрям роботи"}</dt>
                   <dd>{reportingPartner.organization ? `Медичний центр ${reportingPartner.organization}` : "Опис МРТ-досліджень"}</dd>
@@ -144,7 +145,7 @@ export function DoctorProfileDetails({ doctor, returnTo }: DoctorProfileDetailsP
               <p className="doctor-detail-lead">{doctor.description}</p>
             ) : null}
 
-            {!reportingModalities && (activeDays.length ? (
+            {showDoctorSchedule(doctor) && (activeDays.length ? (
               <aside className="doctor-detail-schedule doctor-detail-schedule--inline">
                 <h2>{canBookDoctorConsultation(doctor) ? "Години прийому" : "Години роботи"}</h2>
                 <div>

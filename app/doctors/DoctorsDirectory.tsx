@@ -21,6 +21,7 @@ import {
   getDoctorPosition,
   getFullLandscapePortrait,
   getDoctorReportingModalities,
+  showDoctorSchedule,
   getDoctorExperienceLabel,
   getReportingPartner,
   mriReportingPartners,
@@ -489,7 +490,7 @@ export function DoctorsDirectory({
                         <a
                           className="doctor-photo-booking"
                           href={bookingHref}
-                          aria-label={phoneBooking ? `Зателефонувати лікарці ${phoneBooking.phone}` : undefined}
+                          aria-label={phoneBooking ? `Зателефонувати ${phoneBooking.phone}` : undefined}
                         >
                           {phoneBooking ? "Зателефонувати" : "Записатися"}
                         </a>
@@ -508,7 +509,7 @@ export function DoctorsDirectory({
                       </strong>
                     </div>}
                     {canBookDoctorConsultation(doctor) && (<div><span>Приймає</span><strong>{patientGroups || "Вік уточнюйте"}</strong></div>)}
-                    {reportingPartner ? (
+                    {reportingPartner && (reportingPartner.organization || doctor.reportingModalities === undefined) ? (
                       <div>
                         <span>{reportingPartner.organization ? "Співпраця" : "Напрям роботи"}</span>
                         <strong>{reportingPartner.organization ? `Медичний центр ${reportingPartner.organization}` : "Опис МРТ-досліджень"}</strong>
@@ -529,7 +530,7 @@ export function DoctorsDirectory({
                     </div>}
                   </div>
 
-                  {!reportingModalities && (activeSchedule.length ? <div className="doctor-card-schedule-line">
+                  {showDoctorSchedule(doctor) && (activeSchedule.length ? <div className="doctor-card-schedule-line">
                     <div>
                       <span>Найближчий графік</span>
                       <strong>{getScheduleSummary(doctor.schedule)}</strong>

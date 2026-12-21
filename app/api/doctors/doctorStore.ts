@@ -1,16 +1,19 @@
 import { initializeOnce } from "../../../lib/initializeOnce";
 import { env } from "@/lib/runtimeEnv";
 import { parseDoctorPrice, parseDoctorShowConsultationPriceOnRequest } from "@/lib/doctorPricing";
-import { parseDoctorIsActive, parseDoctorSortOrder } from "@/lib/doctorPublication";
+import { DoctorPublicationValidationError, parseDoctorIsActive, parseDoctorSortOrder } from "@/lib/doctorPublication";
 import {
   defaultDoctors,
   defaultFeaturedDoctorIds,
   DEFAULT_DOCTOR_SORT_ORDER,
   compareDoctors,
   getDoctorSortOrder,
+  isDoctorRadiologist,
   doctorPhotoUrls,
+  doctorReportingOptions,
   type Doctor,
   type DoctorPatientGroup,
+  type DoctorReportingModality,
   type DoctorSchedule,
 } from "../../doctors/doctorData";
 
@@ -28,6 +31,7 @@ type DoctorRow = {
   description: string;
   biography: string;
   patient_groups: string;
+  reporting_modalities: string | null;
   schedule: string;
   photo_key: string;
 };
@@ -47,6 +51,7 @@ const createDoctorsTable = `
     description TEXT NOT NULL DEFAULT '',
     biography TEXT NOT NULL DEFAULT '',
     patient_groups TEXT NOT NULL DEFAULT '[]',
+    reporting_modalities TEXT,
     schedule TEXT NOT NULL DEFAULT '{}',
     photo_key TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -56,8 +61,8 @@ const createDoctorsTable = `
 function prepareDefaultDoctorInsert(doctor: Doctor, migration?: string) {
   return env.DB.prepare(
     `INSERT INTO doctors
-      (id, name, specialty, experience_years, consultation_price, repeat_consultation_price, show_consultation_price_on_request, is_active, sort_order, branch, description, biography, patient_groups, schedule, photo_key)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ''
+      (id, name, specialty, experience_years, consultation_price, repeat_consultation_price, show_consultation_price_on_request, is_active, sort_order, branch, description, biography, patient_groups, reporting_modalities, schedule, photo_key)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ''
      WHERE ? = 0 OR (
        NOT EXISTS (SELECT 1 FROM doctor_migrations WHERE id = ?)
        AND NOT EXISTS (SELECT 1 FROM doctors WHERE name = ?)
@@ -77,6 +82,7 @@ function prepareDefaultDoctorInsert(doctor: Doctor, migration?: string) {
     doctor.description,
     doctor.biography,
     JSON.stringify(doctor.patientGroups),
+    serializeReportingModalities(doctor.reportingModalities, doctor.specialty),
     JSON.stringify(doctor.schedule),
     migration ? 1 : 0,
     migration ?? "",
@@ -124,6 +130,7 @@ async function initializeSchemaTables() {
     ["show_consultation_price_on_request", "ALTER TABLE doctors ADD COLUMN show_consultation_price_on_request INTEGER NOT NULL DEFAULT 0"],
     ["is_active", "ALTER TABLE doctors ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1"],
     ["sort_order", "ALTER TABLE doctors ADD COLUMN sort_order INTEGER"],
+    ["reporting_modalities", "ALTER TABLE doctors ADD COLUMN reporting_modalities TEXT"],
   ] as const;
   for (const [columnName, migration] of doctorColumnMigrations) {
     if (columns.results.some((column) => column.name === columnName)) continue;
@@ -201,6 +208,33 @@ function parsePatientGroups(value: string): DoctorPatientGroup[] {
   }
 }
 
+export function parseDoctorReportingModalities(value: unknown, specialty: string): DoctorReportingModality[] | undefined {
+  if (value === undefined) return undefined;
+  const selected = Array.isArray(value)
+    ? doctorReportingOptions.map((option) => option.value).filter((item) => value.includes(item))
+    : [];
+  if (!Array.isArray(value) || selected.length !== value.length) {
+    throw new DoctorPublicationValidationError("Оберіть КТ, МРТ, обидва варіанти або жодного.");
+  }
+  if (selected.length && !isDoctorRadiologist({ specialty })) {
+    throw new DoctorPublicationValidationError("Опис КТ та МРТ можна вказати лише для рентгенолога.");
+  }
+  return selected;
+}
+
+// NULL keeps the original profile defaults. An empty array explicitly hides the row.
+function serializeReportingModalities(value: DoctorReportingModality[] | null | undefined, specialty: string) {
+  return value == null ? null : JSON.stringify(parseDoctorReportingModalities(value, specialty));
+}
+
+function readReportingModalities(value: string, specialty: string): DoctorReportingModality[] {
+  try {
+    return parseDoctorReportingModalities(JSON.parse(value), specialty) ?? [];
+  } catch {
+    return [];
+  }
+}
+
 function toDoctor(row: DoctorRow): Doctor {
   return {
     id: row.id,
@@ -216,6 +250,9 @@ function toDoctor(row: DoctorRow): Doctor {
     description: row.description,
     biography: row.biography,
     patientGroups: parsePatientGroups(row.patient_groups),
+    ...(row.reporting_modalities == null ? {} : {
+      reportingModalities: readReportingModalities(row.reporting_modalities, row.specialty),
+    }),
     schedule: parseSchedule(row.schedule),
     photoUrl: row.photo_key
       ? `/api/doctors/photo?key=${encodeURIComponent(row.photo_key)}`
@@ -227,7 +264,7 @@ export async function listDoctors(options: { includeInactive?: boolean } = {}) {
   await ensureDoctorsTable();
   const result = await env.DB.prepare(
     `SELECT id, name, specialty, experience_years, consultation_price, repeat_consultation_price, branch, description, biography,
-            patient_groups, schedule, photo_key, is_active, sort_order, show_consultation_price_on_request
+            patient_groups, reporting_modalities, schedule, photo_key, is_active, sort_order, show_consultation_price_on_request
      FROM doctors
      WHERE (? = 1 OR is_active = 1)
      ORDER BY sort_order, name COLLATE NOCASE`,
@@ -240,7 +277,7 @@ export async function getDoctorById(id: string, options: { includeInactive?: boo
   await ensureDoctorsTable();
   const row = await env.DB.prepare(
     `SELECT id, name, specialty, experience_years, consultation_price, repeat_consultation_price, branch, description, biography,
-            patient_groups, schedule, photo_key, is_active, sort_order, show_consultation_price_on_request
+            patient_groups, reporting_modalities, schedule, photo_key, is_active, sort_order, show_consultation_price_on_request
      FROM doctors
      WHERE id = ? AND (? = 1 OR is_active = 1)`,
   )
@@ -275,6 +312,7 @@ export async function updateDoctor(
     description: string;
     biography: string;
     patientGroups: DoctorPatientGroup[];
+    reportingModalities?: DoctorReportingModality[] | null;
     schedule: DoctorSchedule;
   },
 ) {
@@ -283,6 +321,7 @@ export async function updateDoctor(
   const showConsultationPriceOnRequest = parseDoctorShowConsultationPriceOnRequest(values.showConsultationPriceOnRequest);
   const isActive = parseDoctorIsActive(values.isActive);
   const sortOrder = parseDoctorSortOrder(values.sortOrder, DEFAULT_DOCTOR_SORT_ORDER);
+  const reportingModalities = serializeReportingModalities(values.reportingModalities, values.specialty);
   // Bound presence flags preserve omitted fields; explicit null still clears prices.
   await ensureDoctorsTable();
   const result = await env.DB.prepare(
@@ -292,6 +331,7 @@ export async function updateDoctor(
          show_consultation_price_on_request = CASE WHEN ? = 1 THEN ? ELSE show_consultation_price_on_request END,
          is_active = CASE WHEN ? = 1 THEN ? ELSE is_active END,
          sort_order = CASE WHEN ? = 1 THEN ? ELSE sort_order END,
+         reporting_modalities = CASE WHEN ? = 1 THEN ? ELSE reporting_modalities END,
          name = ?, specialty = ?, experience_years = ?, branch = ?, description = ?,
          biography = ?, patient_groups = ?, schedule = ?,
          updated_at = CURRENT_TIMESTAMP
@@ -308,6 +348,8 @@ export async function updateDoctor(
       isActive ? 1 : 0,
       values.sortOrder === undefined ? 0 : 1,
       sortOrder,
+      values.reportingModalities === undefined ? 0 : 1,
+      reportingModalities,
       values.name,
       values.specialty,
       values.experienceYears,
@@ -328,6 +370,7 @@ export async function createDoctor(values: {
   specialty: string;
   id?: string;
   branch?: string;
+  reportingModalities?: DoctorReportingModality[] | null;
   consultationPrice?: number | null;
   repeatConsultationPrice?: number | null;
   showConsultationPriceOnRequest?: boolean;
@@ -339,14 +382,15 @@ export async function createDoctor(values: {
   const showConsultationPriceOnRequest = parseDoctorShowConsultationPriceOnRequest(values.showConsultationPriceOnRequest);
   const isActive = parseDoctorIsActive(values.isActive);
   const sortOrder = parseDoctorSortOrder(values.sortOrder, DEFAULT_DOCTOR_SORT_ORDER);
+  const reportingModalities = serializeReportingModalities(values.reportingModalities, values.specialty);
   await ensureDoctorsTable();
   const id = values.id?.trim() || `doctor-${crypto.randomUUID()}`;
   await env.DB.prepare(
     `INSERT INTO doctors
-      (id, name, specialty, experience_years, consultation_price, repeat_consultation_price, show_consultation_price_on_request, is_active, sort_order, branch, description, biography, patient_groups, schedule, photo_key)
-     VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, '', '', '[]', '{}', '')`,
+      (id, name, specialty, experience_years, consultation_price, repeat_consultation_price, show_consultation_price_on_request, is_active, sort_order, branch, description, biography, patient_groups, reporting_modalities, schedule, photo_key)
+     VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, '', '', '[]', ?, '{}', '')`,
   )
-    .bind(id, values.name, values.specialty, consultationPrice, repeatConsultationPrice, showConsultationPriceOnRequest ? 1 : 0, isActive ? 1 : 0, sortOrder, values.branch?.trim() ?? "")
+    .bind(id, values.name, values.specialty, consultationPrice, repeatConsultationPrice, showConsultationPriceOnRequest ? 1 : 0, isActive ? 1 : 0, sortOrder, values.branch?.trim() ?? "", reportingModalities)
     .run();
   return getDoctorById(id, { includeInactive: true });
 }

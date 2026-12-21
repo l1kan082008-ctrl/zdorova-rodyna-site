@@ -247,6 +247,70 @@ async function restoreRevision(restore, doctorId, revisionId) {
   return restore.POST(request("POST", { entityType: "doctor", entityId: doctorId, revisionId }));
 }
 
+const radiologist = { ...identity, specialty: "Лікар-рентгенолог" };
+
+test("reporting modalities round-trip through admin and public reads, including explicit hiding", async (context) => {
+  const { DB, route, store, publicRoute } = fixture(context);
+  const created = await route.POST(request("POST", { ...radiologist, reportingModalities: ["mri", "ct"] }));
+  assert.equal(created.status, 201);
+  const { doctor } = await created.json();
+  assert.deepEqual(doctor.reportingModalities, ["ct", "mri"]);
+  const values = { ...radiologist, id: doctor.id };
+  for (const selection of [["mri"], [], ["ct"], ["ct", "mri"]]) {
+    const result = await route.PUT(request("PUT", { ...values, reportingModalities: selection }));
+    assert.equal(result.status, 200);
+    assert.deepEqual((await result.json()).doctors.find(({ id }) => id === doctor.id).reportingModalities, selection);
+    assert.equal((await route.PUT(request("PUT", values))).status, 200);
+    const { reportingModalities, ...legacy } = await store.getDoctorById(doctor.id);
+    assert.deepEqual(reportingModalities, selection);
+    await store.updateDoctor(doctor.id, legacy);
+    assert.deepEqual((await storeFor(DB).getDoctorById(doctor.id)).reportingModalities, selection);
+    const list = await publicRoute.GET(new Request("http://test.invalid/api/doctors"));
+    const profile = await publicRoute.GET(new Request("http://test.invalid/api/doctors?id=" + doctor.id));
+    assert.deepEqual((await list.json()).doctors.find(({ id }) => id === doctor.id).reportingModalities, selection);
+    assert.deepEqual((await profile.json()).doctor.reportingModalities, selection);
+  }
+});
+
+test("migration and revision restore distinguish original reporting defaults, explicit hiding and old snapshots", async (context) => {
+  const { DB, sqlite, route, store, revisions, restore } = fixture(context);
+  legacyTable(sqlite);
+  const id = "rohalskyi-vitalii";
+  sqlite.prepare("INSERT INTO doctors (id, name, specialty) VALUES (?, ?, ?)").run(id, radiologist.name, radiologist.specialty);
+  const original = await store.getDoctorById(id);
+  assert.equal(original.reportingModalities, undefined);
+  assert.equal(doctorData.getDoctorReportingModalities(original), "КТ та МРТ");
+  const oldSnapshot = await saveRevision(revisions, original);
+  const result = await route.PUT(request("PUT", { id, ...radiologist, reportingModalities: [] }));
+  assert.equal(result.status, 200);
+  const hidden = await storeFor(DB).getDoctorById(id);
+  assert.deepEqual(hidden.reportingModalities, []);
+  assert.equal(doctorData.getDoctorReportingModalities(hidden), null);
+  const changed = (await revisions.listContentRevisions("doctor", id)).find(r => r.changedFields.includes("reportingModalities"));
+  assert.equal((await restoreRevision(restore, id, oldSnapshot.id)).status, 200);
+  assert.deepEqual((await store.getDoctorById(id)).reportingModalities, []);
+  const hiddenSnapshot = await saveRevision(revisions, hidden);
+  assert.equal((await restoreRevision(restore, id, changed.id)).status, 200);
+  assert.deepEqual(await store.getDoctorById(id), original);
+  await store.deleteDoctor(id);
+  assert.equal((await restoreRevision(restore, id, hiddenSnapshot.id)).status, 200);
+  assert.deepEqual((await store.getDoctorById(id)).reportingModalities, []);
+});
+
+test("invalid reporting modalities never change doctors or their history", async (context) => {
+  const { route, store, revisions } = fixture(context);
+  const doctor = await store.createDoctor({ ...radiologist, reportingModalities: ["mri"] });
+  for (const selection of [null, "ct", {}, [null], ["ct", "ct"], ["ct", "ultrasound"], ["mri", "ct", "mri"]]) {
+    const bad = { ...radiologist, reportingModalities: selection };
+    assert.equal((await route.POST(request("POST", bad))).status, 400);
+    assert.equal((await route.PUT(request("PUT", { ...bad, id: doctor.id }))).status, 400);
+  }
+  assert.equal((await route.POST(request("POST", { ...identity, reportingModalities: ["ct"] }))).status, 400);
+  assert.equal((await route.PUT(request("PUT", { ...identity, id: doctor.id, reportingModalities: ["mri"] }))).status, 400);
+  assert.deepEqual(await store.listDoctors(), [doctor]);
+  assert.deepEqual(await revisions.listContentRevisions("doctor", doctor.id), []);
+});
+
 test("create, update, reload and clear both consultation prices without default enrichment", async (context) => {
   const { DB, store } = fixture(context);
   const doctor = await store.createDoctor({ ...identity, id: "voloshko-tetiana", branch,
@@ -511,6 +575,11 @@ test("PostgreSQL adapter translates migration and binds both prices correctly wi
   assert.ok(queries.some(({ sql }) => sql === "ALTER TABLE doctors ADD COLUMN show_consultation_price_on_request INTEGER NOT NULL DEFAULT 0"));
   assert.ok(queries.some(({ sql }) => sql === "ALTER TABLE doctors ADD COLUMN repeat_consultation_price INTEGER"));
   assert.ok(queries.some(({ sql, values }) => sql.includes("INSERT INTO doctors") && values.includes(450)));
+  assert.ok(queries.some(({ sql }) => sql === "ALTER TABLE doctors ADD COLUMN reporting_modalities TEXT"));
+  const reader = await store.createDoctor({ ...radiologist, reportingModalities: ["ct"] });
+  assert.deepEqual(reader.reportingModalities, ["ct"]);
+  await store.updateDoctor(reader.id, { ...reader, reportingModalities: [] });
+  assert.deepEqual((await store.getDoctorById(reader.id)).reportingModalities, []);
 });
 
 
@@ -552,6 +621,19 @@ test("public API excludes hidden doctors even with includeInactive query and adm
   assert.deepEqual((await adminResponse.json()).doctors.map((doctor) => doctor.id), [hidden.id, visible.id]);
   assert.equal(await store.getDoctorById(hidden.id), null);
   assert.equal((await store.getDoctorById(hidden.id, { includeInactive: true })).isActive, false);
+});
+
+test("Chukanov's profile metadata follows the saved choice and never falls back to MRI after clearing", async (context) => {
+  const { store, route, profile } = fixture(context);
+  const id = "chukanov-oleksandr";
+  const doctor = await store.createDoctor(doctorData.defaultDoctors.find((item) => item.id === id));
+  const description = async () => (await profile.generateMetadata({ params: Promise.resolve({ id }) })).description;
+  assert.match(await description(), /Опис КТ/u);
+  for (const reportingModalities of [["mri"], []]) {
+    assert.equal((await route.PUT(request("PUT", { ...doctor, reportingModalities }))).status, 200);
+    if (reportingModalities.length) assert.match(await description(), /Опис МРТ/u);
+    else assert.doesNotMatch(await description(), /КТ|МРТ/u);
+  }
 });
 
 test("Rudenko's profile metadata identifies her specialty, city and direct booking phone", async () => {

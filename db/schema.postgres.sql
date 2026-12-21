@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS doctors (
   description TEXT NOT NULL DEFAULT '',
   biography TEXT NOT NULL DEFAULT '',
   patient_groups TEXT NOT NULL DEFAULT '[]',
+  reporting_modalities TEXT,
   schedule TEXT NOT NULL DEFAULT '{}',
   photo_key TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -22,6 +23,7 @@ ALTER TABLE doctors ADD COLUMN IF NOT EXISTS repeat_consultation_price INTEGER;
 ALTER TABLE doctors ADD COLUMN IF NOT EXISTS show_consultation_price_on_request INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE doctors ADD COLUMN IF NOT EXISTS is_active INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE doctors ADD COLUMN IF NOT EXISTS sort_order INTEGER;
+ALTER TABLE doctors ADD COLUMN IF NOT EXISTS reporting_modalities TEXT;
 
 CREATE TABLE IF NOT EXISTS doctor_specialties (
   specialty_key TEXT PRIMARY KEY,

@@ -27,8 +27,17 @@ export const rudenkoBooking = {
   notice: "Лікарка веде запис самостійно.",
 };
 
+const phoneBookings = [
+  rudenkoBooking,
+  {
+    id: "romanchuk-andrii",
+    phone: "095 497 35 41",
+    notice: "Лікар веде запис самостійно.",
+  },
+];
+
 export function getDoctorPhoneBooking(id: string) {
-  return id === rudenkoBooking.id ? rudenkoBooking : null;
+  return phoneBookings.find(booking => booking.id === id) ?? null;
 }
 
 export function doctorBookingHref(doctor: { id: string; name: string }, service?: string, locationId?: string): string {

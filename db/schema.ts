@@ -15,6 +15,7 @@ export const doctors = sqliteTable("doctors", {
   description: text("description").notNull().default(""),
   biography: text("biography").notNull().default(""),
   patientGroups: text("patient_groups").notNull().default("[]"),
+  reportingModalities: text("reporting_modalities"),
   schedule: text("schedule").notNull().default("{}"),
   photoKey: text("photo_key").notNull().default(""),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),

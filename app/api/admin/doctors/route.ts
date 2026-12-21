@@ -4,17 +4,19 @@ import {
   deleteDoctor,
   getDoctorById,
   listDoctors,
+  parseDoctorReportingModalities,
   updateDoctor,
 } from "../../doctors/doctorStore";
 import type {
   DoctorPatientGroup,
+  DoctorReportingModality,
   DoctorSchedule,
 } from "../../../doctors/doctorData";
 import { readBoundedJson, RequestBodyError, requestBodyErrorResponse } from "@/lib/requestBody";
 import { DoctorPriceValidationError, parseDoctorPrice, parseDoctorShowConsultationPriceOnRequest } from "@/lib/doctorPricing";
 import { DoctorPublicationValidationError, parseDoctorIsActive, parseDoctorSortOrder } from "@/lib/doctorPublication";
 import { getDoctorSortOrder } from "../../../doctors/doctorData";
-import { changedSnapshotFields, recordContentRevision } from "../revisions/revisionStore";
+import { changedSnapshotFields, doctorRevisionSnapshot, recordContentRevision } from "../revisions/revisionStore";
 
 const patientGroupValues = new Set<DoctorPatientGroup>([
   "adults",
@@ -42,6 +44,7 @@ type DoctorPayload = {
   description?: string;
   biography?: string;
   patientGroups?: DoctorPatientGroup[];
+  reportingModalities?: DoctorReportingModality[];
   schedule?: DoctorSchedule;
 };
 
@@ -71,6 +74,9 @@ async function readDoctorPayload(request: Request, maximumBytes: number): Promis
   parseDoctorShowConsultationPriceOnRequest(values.showConsultationPriceOnRequest);
   parseDoctorIsActive(values.isActive);
   parseDoctorSortOrder(values.sortOrder);
+  values.reportingModalities = parseDoctorReportingModalities(
+    values.reportingModalities, typeof values.specialty === "string" ? values.specialty.trim() : "",
+  );
   return values as DoctorPayload;
 }
 
@@ -153,6 +159,7 @@ export async function PUT(request: Request) {
       patientGroups: payload.patientGroups === undefined
         ? existing.patientGroups
         : payload.patientGroups.filter((group) => patientGroupValues.has(group)),
+      ...(payload.reportingModalities === undefined ? {} : { reportingModalities: payload.reportingModalities }),
       schedule: payload.schedule ?? existing.schedule,
     };
     await recordContentRevision({
@@ -160,7 +167,7 @@ export async function PUT(request: Request) {
       entityId: existing.id,
       entityLabel: existing.name,
       action: "update",
-      snapshot: existing as unknown as Record<string, unknown>,
+      snapshot: doctorRevisionSnapshot(existing),
       changedFields: changedSnapshotFields(
         existing as unknown as Record<string, unknown>,
         { ...existing, ...values } as unknown as Record<string, unknown>,
@@ -195,6 +202,7 @@ export async function POST(request: Request) {
       name,
       specialty,
       branch: payload.branch?.trim() ?? "",
+      reportingModalities: payload.reportingModalities,
       consultationPrice: parseDoctorPrice(payload.consultationPrice),
       repeatConsultationPrice: parseDoctorPrice(payload.repeatConsultationPrice),
       showConsultationPriceOnRequest: parseDoctorShowConsultationPriceOnRequest(payload.showConsultationPriceOnRequest),
@@ -219,7 +227,7 @@ export async function DELETE(request: Request) {
       entityId: existing.id,
       entityLabel: existing.name,
       action: "delete",
-      snapshot: existing as unknown as Record<string, unknown>,
+      snapshot: doctorRevisionSnapshot(existing),
       changedFields: ["record"],
     });
     if (!(await deleteDoctor(id))) {

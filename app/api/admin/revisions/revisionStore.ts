@@ -2,6 +2,7 @@ import "server-only";
 
 import { env } from "@/lib/runtimeEnv";
 import type { AppDatabase } from "@/lib/database";
+import type { Doctor } from "../../../doctors/doctorData";
 
 export const contentEntityTypes = [
   "banner",
@@ -86,6 +87,11 @@ function rowToRevision(row: ContentRevisionRow): ContentRevision {
     changedFields: parseStringArray(row.changed_fields_json),
     createdAt: Number(row.created_at),
   };
+}
+
+export function doctorRevisionSnapshot(doctor: Doctor) {
+  // Distinguish the original defaults from revisions made before this field existed.
+  return { ...doctor, reportingModalities: doctor.reportingModalities ?? null };
 }
 
 export async function recordContentRevision(input: {

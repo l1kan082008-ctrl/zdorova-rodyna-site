@@ -1,4 +1,7 @@
-import { getDoctorSortOrder, type Doctor, type DoctorPatientGroup, type DoctorSchedule } from "../../doctors/doctorData.ts";
+import {
+  getDoctorReportingSelection, getDoctorSortOrder, getMriReportingPartner, isDoctorRadiologist,
+  type Doctor, type DoctorPatientGroup, type DoctorReportingModality, type DoctorSchedule,
+} from "../../doctors/doctorData.ts";
 
 export type DoctorProfileDraft = {
   id: string;
@@ -15,6 +18,7 @@ export type DoctorProfileDraft = {
   isActive: boolean;
   sortOrder: string;
   showConsultationPriceOnRequest: boolean;
+  reportingModalities: DoctorReportingModality[];
 };
 
 export function doctorProfileDraft(doctor: Doctor): DoctorProfileDraft {
@@ -33,7 +37,23 @@ export function doctorProfileDraft(doctor: Doctor): DoctorProfileDraft {
     isActive: doctor.isActive !== false,
     sortOrder: String(getDoctorSortOrder(doctor)),
     showConsultationPriceOnRequest: doctor.showConsultationPriceOnRequest === true,
+    // Older partner profiles show MRI in their position instead of a separate row.
+    reportingModalities: doctor.reportingModalities === undefined && isDoctorRadiologist(doctor) && getMriReportingPartner(doctor)
+      ? ["mri"]
+      : getDoctorReportingSelection(doctor),
   };
+}
+
+// Leave legacy cards untouched when saving another field. An explicit [] clears the row.
+export function reportingModalitiesForSave(
+  draft: Pick<DoctorProfileDraft, "specialty" | "reportingModalities">,
+  baseline?: DoctorProfileDraft,
+) {
+  if (!isDoctorRadiologist(draft)) return baseline?.reportingModalities.length ? [] : undefined;
+  const selected = draft.reportingModalities;
+  const previous = baseline?.reportingModalities;
+  if (previous && selected.length === previous.length && selected.every(value => previous.includes(value))) return undefined;
+  return selected;
 }
 
 export const specialtyKey = (value: string) => value.trim().toLocaleLowerCase("uk-UA");
@@ -107,7 +127,7 @@ export function upgradeLegacyDoctorDraft(raw: string, baseline: Partial<DoctorPr
         !stored.value || typeof stored.value !== "object" || Array.isArray(stored.value)) return raw;
     const storedBaseline = JSON.parse(stored.baseline);
     if (!storedBaseline || typeof storedBaseline !== "object" || Array.isArray(storedBaseline)) return raw;
-    const addedFields = ["repeatConsultationPrice", "isActive", "sortOrder", "showConsultationPriceOnRequest"] as const;
+    const addedFields = ["repeatConsultationPrice", "isActive", "sortOrder", "showConsultationPriceOnRequest", "reportingModalities"] as const;
     const missingFields = addedFields.filter((field) => Object.hasOwn(baseline, field) && !Object.hasOwn(storedBaseline, field));
     if (!missingFields.length || missingFields.some((field) => Object.hasOwn(stored.value, field))) return raw;
     const previousBaseline = { ...baseline };

@@ -27,11 +27,13 @@ export async function generateMetadata({
     };
   }
   const reportingPartner = getReportingPartner(doctor);
+  const modalities = getDoctorReportingModalities(doctor) ?? (doctor.reportingModalities === undefined ? "МРТ" : null);
+  const reporting = modalities ? ` Опис ${modalities}-досліджень для медичного центру «Здорова Родина».` : "";
 
   return {
     title: `${doctor.name} — Здорова Родина`,
     description: reportingPartner
-      ? `${doctor.specialty}${reportingPartner.organization ? ` ${reportingPartner.organization}` : ""}. Опис ${getDoctorReportingModalities(doctor) ?? "МРТ"}-досліджень для медичного центру «Здорова Родина». Професійний досвід та напрями роботи.`
+      ? `${doctor.specialty}${reportingPartner.organization ? ` ${reportingPartner.organization}` : ""}.${reporting} Професійний досвід та напрями роботи.`
       : `${doctor.specialty}. Інформація про лікаря, графік прийому та запис у медичному центрі «Здорова Родина».`,
   };
 }

@@ -62,6 +62,7 @@
 .academicPicker { min-width: 0; margin: 0; padding: 0; border: 0; }
 .page .academicPicker legend { margin-bottom: 7px; padding: 0; color: var(--admin-ink); font-size: 13px; font-weight: 650; line-height: 1.45; }
 .academicOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; margin-top: 8px; }
+.reportingOptions { display: flex; flex-wrap: wrap; column-gap: 24px; margin-top: 4px; }
 .academicPicker:disabled .specialtyOption { cursor: not-allowed; }
 @media (max-width: 760px) {
   .academicOptions { grid-template-columns: minmax(0, 1fr); }
