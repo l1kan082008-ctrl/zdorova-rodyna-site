@@ -552,6 +552,14 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
         </div>
       </div>
       <div className="header-mobile-controls">
+        <a
+          className="header-mobile-call"
+          href={sitePhoneHref(settings.phone)}
+          aria-label={`Зателефонувати до медичного центру ${settings.phone}`}
+          title={settings.phone}
+        >
+          <Image src="/icons/phone.svg" width={26} height={26} alt="" />
+        </a>
         <button
           ref={supportButtonRef}
           type="button"

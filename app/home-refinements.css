@@ -14,13 +14,104 @@
   border-radius: 0;
 }
 .home-page .advantages { border: 0; box-shadow: 0 18px 50px rgb(24 73 76 / 8%); }
-.home-page a.advantage:is(:hover, :focus-visible) h2 { text-decoration: underline; text-underline-offset: .18em; }
-.home-page a.advantage:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
 .home-page .services-section { padding-top: 40px; }
 .home-page .service-card { box-shadow: inset 0 1px 0 #fff, 0 4px 12px rgb(29 72 73 / 4%); }
 .home-page .service-card:hover,
 .home-page .service-card:focus-visible { box-shadow: inset 0 1px 0 #fff, 0 8px 18px rgb(29 72 73 / 8%); }
 .home-page .promo-slider { box-shadow: 0 8px 24px rgb(29 72 73 / 8%); }
+.home-page #holiday-hours { scroll-margin-top: 100px; }
+.home-page .promo-slide--holiday::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #033e48 0% 25%, rgb(3 62 72 / 70%) 42%, transparent 58%),
+    var(--promo-photo) center / cover no-repeat;
+}
+.home-page .promo-slide--holiday h2 { max-width: 10em; text-wrap: balance; }
+.holiday-branch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 48px;
+  margin-block: 22px 24px;
+  padding: 10px 18px;
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: 28px;
+  background: rgb(255 255 255 / 6%);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.holiday-branch:hover { background: rgb(255 255 255 / 13%); }
+.holiday-branch:has(select:focus-visible) { border-color: var(--white); box-shadow: inset 0 0 0 1px var(--white); }
+.holiday-branch span { text-wrap: balance; }
+.holiday-branch svg { flex: none; }
+.holiday-branch svg:first-child { color: #ff9b39; }
+.holiday-branch svg:last-child { margin-left: 12px; }
+/* The native menu opens on a light surface, separate from the white banner label. */
+.holiday-branch select,
+.holiday-branch option {
+  color-scheme: light;
+  color: var(--ink);
+  background-color: var(--paper);
+}
+.holiday-branch select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.holiday-schedule {
+  display: flex;
+  margin: 0;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.holiday-schedule > div + div {
+  margin-left: clamp(12px, 1.5vw, 24px);
+  padding-left: clamp(12px, 1.5vw, 24px);
+  border-left: 1px solid rgb(201 241 237 / 32%);
+}
+.holiday-schedule dt { font-size: 16px; font-weight: 700; }
+.holiday-schedule dt span { display: block; margin-top: 2px; color: #c9e4e5; font-size: 13px; font-weight: 500; }
+.holiday-schedule dd { margin: 8px 0 0; font-size: clamp(16px, 1.3vw, 18px); font-weight: 800; white-space: nowrap; }
+.holiday-closed { color: #ffb664; }
+@media (min-width: 721px) and (max-width: 1100px) {
+  .home-page .promo-slide--holiday { grid-template-columns: 60% 1fr; }
+  .home-page .promo-slide--holiday::after {
+    background:
+      linear-gradient(90deg, #033e48 0% 32%, rgb(3 62 72 / 88%) 47%, transparent 66%),
+      var(--promo-photo) 62% center / cover no-repeat;
+  }
+  .home-page .promo-slide--holiday .promo-copy { padding-right: 0; }
+}
+@media (max-width: 950px) {
+  .holiday-branch { display: flex; min-height: 62px; font-size: 14px; margin-block: 18px 12px; padding-inline: 14px; }
+  .holiday-branch svg:last-child { margin-left: auto; }
+  /* Keep the artwork and pagination still when switching from four dates to three. */
+  .holiday-schedule { display: grid; grid-auto-rows: 1fr; min-height: 164px; }
+  .holiday-schedule > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-block: 8px; }
+  .holiday-schedule > div + div { margin-left: 0; padding-left: 0; border-left: none; border-top: 1px solid rgb(201 241 237 / 22%); }
+  .holiday-schedule dt { font-size: 15px; }
+  .holiday-schedule dt span { display: inline; margin-left: 5px; }
+  .holiday-schedule dd { margin: 0; }
+}
+@media (max-width: 374px) {
+  .home-page .promo-slide--holiday .promo-copy { padding-inline: 18px; }
+  .holiday-branch { gap: 8px; padding-inline: 12px; }
+  .holiday-schedule { min-height: 228px; }
+  .holiday-schedule dt span { display: block; margin-left: 0; }
+}
+@media (max-width: 344px) {
+  .holiday-branch { min-height: 82px; }
+}
 .home-page :is(.service-card--ct, .service-card--mri)::before { opacity: .9; filter: saturate(.94) contrast(1.08); }
 /* Keep the full artwork inside wide cards, including keyboard focus and hover. */
 @media (min-width: 721px) {
@@ -128,7 +219,10 @@
   .home-page .promo-slide--dermoscopy { --promo-mobile-position: right center; }
   .home-page .promo-slide--ct-photo { --promo-mobile-position: right center; }
   .home-page .promo-slide--screening { --promo-mobile-position: right center; }
+  .home-page .promo-slide--holiday { --promo-mobile-position: 96% center; }
   .home-page .promo-pagination { bottom: 18px; left: 24px; }
+  .home-page #holiday-hours .promo-pagination { right: 24px; gap: clamp(0px, 100vw - 370px, 8px); }
+  .home-page #holiday-hours .promo-pagination button { min-width: 0; }
   .home-page .advantages { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; gap: 0; }
   .home-page .advantage { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; min-height: 0; padding: 14px 8px; border: 0; }
   .home-page .advantage-icon { width: 28px; height: 28px; }

@@ -1174,6 +1174,7 @@ footer {
   gap: 8px;
 }
 
+.header-mobile-call,
 .header-support {
   display: grid;
   place-items: center;
@@ -1235,6 +1236,7 @@ footer {
   animation-duration: 0.9s;
 }
 
+.header-mobile-call:focus-visible,
 .header-support:focus-visible,
 .menu-button:focus-visible {
   outline: 2px solid rgba(8, 135, 139, 0.35);
@@ -18349,23 +18351,28 @@ body.calculator-is-open .site-header {
   color: #e96f00;
 }
 
+.home-page .hero-actions > .book-button,
 .doctor-card-text-actions a.doctor-book-cta {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(105deg, #ed6800, #ff8700);
+}
+
+.doctor-card-text-actions a.doctor-book-cta {
   display: flex;
   width: 100%;
   min-height: 58px;
   max-width: none;
   justify-content: space-between;
-  overflow: hidden;
   padding: 0 22px;
   border: 1px solid #ff7900;
   border-radius: 16px;
-  background: linear-gradient(105deg, #ed6800, #ff8700);
   color: #fff;
   box-shadow: none;
 }
 
+.home-page .hero-actions > .book-button::before,
 .doctor-card-text-actions a.doctor-book-cta::before {
   content: "";
   position: absolute;
@@ -18373,6 +18380,7 @@ body.calculator-is-open .site-header {
   bottom: -45%;
   left: -38%;
   z-index: -1;
+  pointer-events: none;
   width: 28%;
   transform: skewX(-22deg);
   background: linear-gradient(
@@ -18384,6 +18392,7 @@ body.calculator-is-open .site-header {
   animation: doctor-booking-shine 3.5s ease-in-out infinite;
 }
 
+.home-page .hero-actions > .book-button:is(:hover, :focus-visible),
 .doctor-card-text-actions a.doctor-book-cta:hover {
   border-color: #ef7100;
   background: linear-gradient(105deg, #e96700, #ff8b0a);
@@ -18968,6 +18977,7 @@ body.calculator-is-open .site-header {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .home-page .hero-actions > .book-button::before,
   .doctor-card-text-actions a.doctor-book-cta::before {
     animation: none;
   }
@@ -22659,6 +22669,7 @@ body.calculator-is-open .site-header {
 
   .site-header.is-menu-open .logo,
   .site-header.is-menu-open .header-actions,
+  .site-header.is-menu-open .header-mobile-call,
   .site-header.is-menu-open .header-support {
     visibility: hidden;
     opacity: 0;
@@ -24086,6 +24097,10 @@ body.calculator-is-open .site-header {
 
 }
 
+@media (max-width: 420px) {
+  .header-mobile-controls { gap: 2px; }
+}
+
 @media (max-width: 360px) {
   .site-header {
     gap: 6px;
@@ -24094,10 +24109,6 @@ body.calculator-is-open .site-header {
 
   .site-header .logo {
     width: 166px;
-  }
-
-  .header-mobile-controls {
-    gap: 2px;
   }
 
   .header-support,

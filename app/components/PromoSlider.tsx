@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { responsiveBackground } from "../../lib/responsiveBackground";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { holidayBranches, holidayHoursEnd, holidaySlide } from "./holidayHours";
 import { defaultPromoSlides, promoDetailsById, type PromoSlide } from "./promoData";
 
 const promoImages = {
+  holiday: "/promo/holiday-hours-2026.webp",
   laboratory: "/promo/laboratory-user-v10.jpg",
   home: "/promo/home-nurse-photo-v1.webp",
   heart: "/promo/cardiology-stoliarska-holter-v3.webp",
@@ -28,10 +30,53 @@ type BannerDrag = {
   moved: boolean;
 };
 
-export function PromoSlider() {
-  const [slides, setSlides] = useState<PromoSlide[]>(
+function HolidaySchedule({ branchId, onChange, tabIndex }: {
+  branchId: string;
+  onChange: (id: string) => void;
+  tabIndex: number;
+}) {
+  const branch = holidayBranches.find(({ id }) => id === branchId) ?? holidayBranches[0];
+  return (
+    <>
+      <label className="holiday-branch">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+          <circle cx="12" cy="10" r="2.75" />
+        </svg>
+        <span aria-hidden="true">{branch.address}</span>
+        <select
+          aria-label="Оберіть відділення для перегляду графіка"
+          tabIndex={tabIndex}
+          value={branch.id}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          {holidayBranches.map(({ id, address }) => <option key={id} value={id}>{address}</option>)}
+        </select>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="m3 6 5 5 5-5" />
+        </svg>
+      </label>
+      <dl className="holiday-schedule" aria-live="polite" aria-atomic="true" aria-label={branch.address}>
+        {branch.days.map(({ date, weekday, hours }) => (
+          <div key={date}>
+            <dt>{date} <span>{weekday}</span></dt>
+            <dd className={hours === "Вихідний" ? "holiday-closed" : undefined}>{hours}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+export function PromoSlider({ initialHolidayHours }: { initialHolidayHours: boolean }) {
+  const [publishedSlides, setSlides] = useState<PromoSlide[]>(
     defaultPromoSlides.filter((slide) => slide.active),
   );
+  const [showHoliday, setShowHoliday] = useState(initialHolidayHours);
+  const [branchId, setBranchId] = useState(holidayBranches[0].id);
+  // Keep the temporary notice separate from both the admin list and its fallback.
+  const slides = useMemo(() => showHoliday ? [holidaySlide, ...publishedSlides] : publishedSlides,
+    [showHoliday, publishedSlides]);
   const [activeSlide, setActiveSlide] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -48,6 +93,7 @@ export function PromoSlider() {
   const [loadedSlides, setLoadedSlides] = useState<Set<string>>(() => new Set());
   const count = slides.length;
   const selectedSlide = count ? (activeSlide + count) % count : 0;
+  const slideDuration = slides[selectedSlide]?.theme === "holiday" ? 15000 : 4000;
   // One neighbour at either end keeps a drag across the loop continuous.
   const renderedSlides = count > 1 ? [slides[count - 1], ...slides, slides[0]] : slides;
 
@@ -167,6 +213,17 @@ export function PromoSlider() {
   }, []);
 
   useEffect(() => {
+    if (!showHoliday) return;
+    const timer = window.setTimeout(() => {
+      finishDrag(false);
+      setIsResetting(true);
+      setActiveSlide(0);
+      setShowHoliday(false);
+    }, holidayHoursEnd - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [finishDrag, showHoliday]);
+
+  useEffect(() => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     if (!isVisible || isHovered || isFocused || isPointerDown || isResetting || reduceMotion || count < 2) {
@@ -175,13 +232,14 @@ export function PromoSlider() {
 
     const timer = window.setTimeout(() => {
       showSlide(selectedSlide + 1);
-    }, 4000);
+    }, slideDuration);
 
     return () => window.clearTimeout(timer);
-  }, [isVisible, isHovered, isFocused, isPointerDown, isResetting, count, selectedSlide, showSlide]);
+  }, [isVisible, isHovered, isFocused, isPointerDown, isResetting, count, selectedSlide, showSlide, slideDuration]);
 
   return (
     <section
+      id={showHoliday ? "holiday-hours" : undefined}
       className="promo-slider-section"
       ref={sectionRef}
       aria-label="Актуальні пропозиції медичного центру"
@@ -209,6 +267,7 @@ export function PromoSlider() {
           }}
           onPointerDown={(event) => {
             suppressClick.current = false;
+            if (event.target instanceof HTMLSelectElement) return;
             if (count < 2 || drag.current || !event.isPrimary || event.button !== 0
               || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
             const track = event.currentTarget;
@@ -271,7 +330,7 @@ export function PromoSlider() {
           {renderedSlides.map((slide, position) => {
             const clone = count > 1 && (position === 0 || position === count + 1);
             const index = count > 1 ? (position - 1 + count) % count : position;
-            const src = slide.imageKey
+            const src = "imageKey" in slide && slide.imageKey
               ? `/api/banners/image?key=${encodeURIComponent(slide.imageKey)}`
               : promoImages[slide.theme];
             const ready = loadedSlides.has(slide.id);
@@ -292,37 +351,43 @@ export function PromoSlider() {
                 <div className="promo-copy">
                   <span className="promo-eyebrow">{slide.eyebrow}</span>
                   <h2>{slide.title}</h2>
-                  {slide.accent ? (
-                    <span className="promo-cito">
-                      <span className="promo-cito-icon" aria-hidden="true" />
-                      {slide.accent}
-                    </span>
-                  ) : null}
-                  <p>{slide.text}</p>
-                  <div className="promo-actions">
-                    <Link
-                      className="promo-button"
-                      href={slide.href}
-                      tabIndex={linkTabIndex}
-                      draggable={false}
-                    >
-                      {slide.action} <span aria-hidden="true">→</span>
-                    </Link>
-                    {detailsHref && (
-                      <Link
-                        className="promo-button promo-button--secondary"
-                        href={detailsHref}
-                        tabIndex={linkTabIndex}
-                        draggable={false}
-                        aria-label={`Детальніше: ${slide.title}`}
-                      >
-                        Детальніше
-                      </Link>
-                    )}
-                    <span className="promo-note">{slide.note}</span>
-                  </div>
+                  {slide.theme === "holiday" ? (
+                    <HolidaySchedule branchId={branchId} onChange={setBranchId} tabIndex={linkTabIndex} />
+                  ) : (
+                    <>
+                      {slide.accent ? (
+                        <span className="promo-cito">
+                          <span className="promo-cito-icon" aria-hidden="true" />
+                          {slide.accent}
+                        </span>
+                      ) : null}
+                      <p>{slide.text}</p>
+                      <div className="promo-actions">
+                        <Link
+                          className="promo-button"
+                          href={slide.href}
+                          tabIndex={linkTabIndex}
+                          draggable={false}
+                        >
+                          {slide.action} <span aria-hidden="true">→</span>
+                        </Link>
+                        {detailsHref && (
+                          <Link
+                            className="promo-button promo-button--secondary"
+                            href={detailsHref}
+                            tabIndex={linkTabIndex}
+                            draggable={false}
+                            aria-label={`Детальніше: ${slide.title}`}
+                          >
+                            Детальніше
+                          </Link>
+                        )}
+                        <span className="promo-note">{slide.note}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
-                <div className="promo-visual" aria-hidden="true" />
+                {slide.theme !== "holiday" && <div className="promo-visual" aria-hidden="true" />}
               </article>
             );
           })}
