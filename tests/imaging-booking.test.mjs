@@ -81,15 +81,21 @@ test("MRI accessory exclusions retain independently bookable additional studies"
   }
 });
 
-test("the shipped catalog offers imaging studies and Doppler but no accessories or unrelated investigations", () => {
+test("the shipped catalog offers imaging studies, Doppler and cardiac echo but no unrelated investigations", () => {
   for (const category of ["ultrasound", "ct", "mri"]) {
     const options = getImagingBookingOptions(officialPriceItems, category);
     assert.ok(options.length > 10, category + " has a meaningful catalog");
     for (const name of options) {
-      assert.ok(officialPriceItems.some(entry => entry.name.trim() === name && (entry.category === category || (category === "ultrasound" && entry.category === "doppler"))));
+      assert.ok(officialPriceItems.some(entry => entry.name.trim() === name && (
+        entry.category === category || (category === "ultrasound" && (
+          entry.category === "doppler" || (entry.category === "heart" && entry.id === "official-uzd-012")
+        ))
+      )), name);
     }
   }
   const ultrasound = getImagingBookingOptions(officialPriceItems, "ultrasound");
+  assert.deepEqual(officialPriceItems.filter(entry => entry.category === "heart" && ultrasound.includes(entry.name.trim()))
+    .map(entry => entry.id), ["official-uzd-012"]);
   for (const entry of officialPriceItems.filter(entry => entry.category === "doppler" && entry.isActive !== false)) assert.ok(ultrasound.includes(entry.name.trim()));
   for (const id of ["official-230-060", "official-230-068", "official-258-116", "official-258-123"]) {
     const accessory = officialPriceItems.find(entry => entry.id === id);

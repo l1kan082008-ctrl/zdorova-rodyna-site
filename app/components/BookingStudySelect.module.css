@@ -23,6 +23,7 @@
   cursor: pointer;
 }
 .trigger > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trigger[data-zones] > span { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
 .trigger svg, .option svg { flex: 0 0 16px; width: 16px; height: 16px; fill: none; stroke: var(--teal); stroke-width: 1.5; }
 .trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .trigger:focus-visible { border-color: #087f82; outline: 2px solid #087f82; outline-offset: 2px; }
@@ -40,6 +41,20 @@
 }
 .search { flex: 0 0 auto; padding: 8px; border-bottom: 1px solid #e5e7eb; }
 .search input { font-weight: 400; }
+.panel[data-zones] { max-height: clamp(232px, 48dvh, 324px); }
+.panel[data-zones] .search {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr));
+  gap: 8px;
+}
+.panel .search select:not([multiple]):not([size]) {
+  cursor: pointer;
+  color-scheme: light;
+  padding-right: 36px;
+  background-image: var(--disclosure-chevron);
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
 .list {
   position: relative;
   flex: 1 1 auto;

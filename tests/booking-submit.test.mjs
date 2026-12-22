@@ -742,6 +742,7 @@ for (const [category, label, requested, changed, allowed] of [
     let select = serviceControl(tree);
     assert.equal(select.props.value, requested);
     assert.deepEqual(studyProps(select).options, allowed);
+    assert.deepEqual(select.props.ultrasoundItems, category === "ultrasound" ? priceItems : undefined);
     assert.equal(select.props.helpValue, label);
     assert.ok(studyPriceText(tree).includes(initialPrice.amount.toLocaleString("uk-UA")));
     select.props.onChange(changed);
@@ -765,6 +766,56 @@ for (const [category, label, requested, changed, allowed] of [
     assert.deepEqual(h.selection.readPriceCalculatorCitoSelection(), ["test-ct"]);
   });
 }
+
+test("ultrasound picker combines zone and plain-language search without changing the booked item until selection", async context => {
+  const knee = { id: "knee", name: "УЗД колінного суглоба (одного)", category: "ultrasound", amount: 400 };
+  const thyroid = priceItems.find(item => item.id === "ultrasound");
+  const h = harness(undefined, {
+    priceItems: [...priceItems, knee, { ...knee, id: "retired", name: "УЗД плечового суглоба", isActive: false }],
+    url: bookingUrl({ bookingCategory: "ultrasound", service: thyroid.name, priceItemId: thyroid.id }),
+  });
+  context.after(h.dispose);
+  const props = studyProps(serviceControl(await h.flush()));
+  const slots = [];
+  let cursor = 0;
+  const jsx = (type, props) => ({ type, props });
+  const { BookingStudySelect } = load("../app/components/BookingStudySelect.tsx", {
+    react: {
+      useState(initial) {
+        const i = cursor++;
+        return [slots[i] ??= initial, next => { slots[i] = next; }];
+      },
+      useMemo: fn => fn(),
+      useRef: current => ({ current }),
+      useEffect() {},
+    },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "./BookingStudySelect.module.css": { default: {} },
+    "@/lib/ultrasoundZones": load("../lib/ultrasoundZones.ts", { "./imagingBooking.ts": imagingBooking }),
+  });
+  const picker = () => { cursor = 0; return nodes(BookingStudySelect(props)); };
+  const zone = () => picker().find(node => node.type === "select");
+  const search = () => picker().find(node => node.props.role === "combobox");
+  const results = () => picker().filter(node => node.props.role === "option").map(node => text(node.props.children[0]));
+  picker().find(node => node.type === "button").props.onClick();
+  assert.equal(zone().props.value, "");
+  const joints = nodes(zone()).find(node => node.type === "option" && /суглоб/i.test(text(node)));
+  zone().props.onChange({ target: { value: joints.props.value } });
+  assert.deepEqual(results(), [knee.name]);
+  search().props.onChange({ target: { value: "щитовидка" } });
+  assert.deepEqual(results(), []);
+  zone().props.onChange({ target: { value: "" } });
+  assert.deepEqual(results(), [thyroid.name]);
+  search().props.onChange({ target: { value: "коліно" } });
+  assert.deepEqual(results(), [knee.name]);
+  assert.equal(serviceControl(h.render()).props.value, thyroid.name);
+  search().props.onKeyDown({ key: "Enter", nativeEvent: {}, preventDefault() {} });
+  assert.equal(serviceControl(h.render()).props.value, knee.name);
+  const pending = h.submit();
+  assert.equal(h.requests[0].priceItemId, knee.id);
+  h.release();
+  await pending;
+});
 
 test("header booking on each modality page inherits the category while an ordinary page stays broad", async context => {
   for (const [category, label] of [["ct", "КТ"], ["mri", "МРТ"], ["ultrasound", "УЗД"]]) {

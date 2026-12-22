@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import type { PriceItem } from "../prices/priceData";
+import { compareJointNames, getUltrasoundZones, inUltrasoundZone, matchesUltrasoundSearch } from "@/lib/ultrasoundZones";
 import styles from "./BookingStudySelect.module.css";
 
 type Props = {
@@ -9,6 +11,7 @@ type Props = {
   label: string;
   value: string;
   options: string[];
+  ultrasoundItems?: readonly PriceItem[];
   helpValue: string;
   loading?: boolean;
   disabled?: boolean;
@@ -17,9 +20,10 @@ type Props = {
 
 const normalize = (text: string) => text.toLocaleLowerCase("uk-UA").replace(/[’ʼ']/g, "’").trim();
 
-export function BookingStudySelect({ id, label, value, options, helpValue, loading = false, disabled = false, onChange }: Props) {
+export function BookingStudySelect({ id, label, value, options, ultrasoundItems, helpValue, loading = false, disabled = false, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [zone, setZone] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -30,7 +34,19 @@ export function BookingStudySelect({ id, label, value, options, helpValue, loadi
   const helpLabel = helpValue + " · Допоможіть обрати дослідження";
   const values = [...new Set([helpValue, ...(value !== helpValue && !options.includes(value) ? [value] : []), ...options])];
   const terms = normalize(query).split(/\s+/).filter(Boolean);
-  const matches = values.filter(item => terms.every(term => normalize(item === helpValue ? helpLabel : item).includes(term)));
+  const zones = useMemo(() => ultrasoundItems ? getUltrasoundZones(ultrasoundItems) : [], [ultrasoundItems]);
+  const selectedZone = zones.some(entry => entry.id === zone) ? zone : "";
+  const matchingNames = useMemo(() => {
+    if (!expanded || !ultrasoundItems?.length || (!selectedZone && !query.trim())) return null;
+    return new Set(ultrasoundItems
+      .filter(item => inUltrasoundZone(item, selectedZone) && (!query.trim() || matchesUltrasoundSearch(item, query)))
+      .map(item => normalize(item.name)));
+  }, [expanded, ultrasoundItems, selectedZone, query]);
+  const matches = values.filter(item => {
+    if (item === helpValue) return !selectedZone && terms.every(term => normalize(helpLabel).includes(term));
+    return matchingNames ? matchingNames.has(normalize(item)) : terms.every(term => normalize(item).includes(term));
+  });
+  if (selectedZone === "joints") matches.sort(compareJointNames);
   const active = Math.min(activeIndex, matches.length - 1);
   const listId = id + "-options";
 
@@ -60,10 +76,11 @@ export function BookingStudySelect({ id, label, value, options, helpValue, loadi
     else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
     }
-  }, [active, expanded, query]);
+  }, [active, expanded, query, selectedZone]);
 
   function show(last = false) {
     setQuery("");
+    setZone("");
     setActiveIndex(last ? values.length - 1 : Math.max(0, values.indexOf(value)));
     setOpen(true);
   }
@@ -72,7 +89,7 @@ export function BookingStudySelect({ id, label, value, options, helpValue, loadi
     triggerRef.current?.focus({ preventScroll: true });
   }
   function select(next: string) {
-    onChange(next);
+    if (next !== value) onChange(next);
     close();
   }
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
@@ -99,7 +116,7 @@ export function BookingStudySelect({ id, label, value, options, helpValue, loadi
       }
     }}>
     <label id={id + "-label"} htmlFor={id}>{label}</label>
-    <button ref={triggerRef} id={id} type="button" className={styles.trigger}
+    <button ref={triggerRef} id={id} type="button" className={styles.trigger} data-zones={zones.length > 0 || undefined}
       aria-labelledby={id + "-label"} aria-haspopup="listbox" aria-expanded={expanded}
       aria-controls={expanded ? listId : undefined} disabled={disabled}
       title={value === helpValue ? helpLabel : value}
@@ -113,12 +130,19 @@ export function BookingStudySelect({ id, label, value, options, helpValue, loadi
       <span>{value === helpValue ? helpLabel : value}</span>
       <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" /></svg>
     </button>
-    {expanded && <div ref={panelRef} className={styles.panel}>
+    {expanded && <div ref={panelRef} className={styles.panel} data-zones={zones.length > 0 || undefined}>
       <div className={styles.search}>
+        {zones.length > 0 && (
+          <select aria-label="Зона обстеження" aria-controls={listId} value={selectedZone}
+            onChange={event => { setZone(event.target.value); setActiveIndex(0); }}>
+            <option value="">Усі зони</option>
+            {zones.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+          </select>
+        )}
         <input ref={searchRef} type="search" role="combobox" aria-label="Пошук дослідження"
           aria-controls={listId} aria-expanded="true" aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? id + "-option-" + active : undefined}
-          autoComplete="off" placeholder="Знайти дослідження" value={query}
+          autoComplete="off" placeholder={zones.length ? "Назва або орган" : "Знайти дослідження"} value={query}
           onChange={event => { setQuery(event.target.value); setActiveIndex(0); }} onKeyDown={navigate} />
       </div>
       {loading && <p className={styles.status} role="status">Завантажуємо дослідження…</p>}
@@ -130,7 +154,9 @@ export function BookingStudySelect({ id, label, value, options, helpValue, loadi
           {item === value && <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 8 3 3 7-7" /></svg>}
         </li>)}
       </ul>
-      {!loading && matches.length === 0 && <p className={styles.empty} role="status">Досліджень за цим запитом не знайдено.</p>}
+      {!loading && matches.length === 0 && <p className={styles.empty} role="status">
+        {selectedZone ? "У цій зоні збігів немає. Спробуйте обрати «Усі зони»." : "Досліджень за цим запитом не знайдено."}
+      </p>}
     </div>}
   </div>;
 }

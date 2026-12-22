@@ -6,11 +6,11 @@ import { UltrasoundPriceRow } from "./UltrasoundPriceRow";
 type Item = { id: string; name: string; amount: number };
 const PREVIEW_COUNT = 5;
 
-export function UltrasoundPriceList({ items }: { items: Item[] }) {
+export function UltrasoundPriceList({ items, preview = true }: { items: Item[]; preview?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const hasMore = items.length > PREVIEW_COUNT;
+  const hasMore = preview && items.length > PREVIEW_COUNT;
 
   function toggle() {
     setExpanded(value => !value);
@@ -32,7 +32,7 @@ export function UltrasoundPriceList({ items }: { items: Item[] }) {
             priceItemId={item.id}
             name={item.name}
             amount={item.amount}
-            hidden={!expanded && index >= PREVIEW_COUNT}
+            hidden={hasMore && !expanded && index >= PREVIEW_COUNT}
           />
         ))}
       </div>

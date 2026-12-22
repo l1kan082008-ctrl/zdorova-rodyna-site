@@ -46,6 +46,12 @@ export function getOfficialCtPosition(item: Pick<PriceItem, "id" | "sortOrder">)
 const NON_BOOKABLE_CT_POSITIONS = new Set([60, 61, 62, 63, 64, 65, 68]);
 const imagingNameKey = (value: string) => value.trim().toLocaleLowerCase("uk-UA").replace(/[’ʼ‘']/gu, "’").replace(/\s+/gu, " ");
 
+// Echo is billed under cardiology, but it is also an ultrasound study.
+export function isUltrasoundStudy(item: { id: string; category: string; isActive?: boolean }): boolean {
+  return item.isActive !== false && (item.category === "ultrasound" || item.category === "doppler"
+    || (item.category === "heart" && item.id === "official-uzd-012"));
+}
+
 // Keep the booking selector and the price-table links on the same accessory rules.
 export function isBookableImagingItem(item: Pick<PriceItem, "id" | "sortOrder" | "category">): boolean {
   if (item.category === "ct") {
@@ -53,13 +59,13 @@ export function isBookableImagingItem(item: Pick<PriceItem, "id" | "sortOrder" |
     return position === null || !NON_BOOKABLE_CT_POSITIONS.has(position);
   }
   if (item.category === "mri") return !/^official-258-(11[6-9]|120|123)$/.test(item.id);
-  return item.category === "ultrasound" || item.category === "doppler";
+  return isUltrasoundStudy(item);
 }
 
 export function getImagingBookingOptions(items: PriceItem[], category: ImagingBookingCategory): string[] {
   const names = new Map<string, string>();
   for (const item of items) {
-    const sameCategory = item.category === category || (category === "ultrasound" && item.category === "doppler");
+    const sameCategory = category === "ultrasound" ? isUltrasoundStudy(item) : item.category === category;
     if (item.isActive === false || !sameCategory || !isBookableImagingItem(item)) continue;
     const name = item.name.trim();
     if (!name) continue;
@@ -81,7 +87,7 @@ export function findImagingBookingPrice(
   const eligible = (item: PriceItem) => item.isActive !== false
     && isBookableImagingItem(item)
     && Number.isFinite(item.amount) && item.amount >= 0
-    && (!category || item.category === category || (category === "ultrasound" && item.category === "doppler"))
+    && (!category || (category === "ultrasound" ? isUltrasoundStudy(item) : item.category === category))
     && imagingNameKey(item.name) === name;
 
   if (itemId !== undefined) {

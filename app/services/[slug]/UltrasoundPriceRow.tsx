@@ -10,6 +10,12 @@ type Guidance = { purpose: string; preparation: string };
 function guidance(name: string): Guidance {
   const parts: string[] = [];
   const prep: string[] = [];
+  // https://www.radiologyinfo.org/en/info/musculous
+  if (/суглоб/i.test(name)) {
+    parts.push("Лікар оглядає суглоб і навколишні м’які тканини, зокрема зв’язки та сухожилки.");
+    prep.push("Спеціальна підготовка зазвичай не потрібна. Оберіть вільний одяг, щоб можна було відкрити ділянку обстеження.");
+  }
+  if (/серц|ехокг/i.test(name)) parts.push("Лікар оцінює камери й клапани серця та його скоротливу функцію.");
   const abdominal = /ОЧП|черевн/i.test(name);
   if (abdominal) {
     parts.push("Оцінюють органи черевної порожнини: їх розміри, структуру та видимі зміни. Перелік органів саме цього комплексу уточнюється.");

@@ -5,6 +5,7 @@ import { doctorBookingHref, getPublicDoctorBranches } from "@/lib/doctorBranches
 import { priceSearchIdentity } from "./prices/deduplicateSearch";
 import { ANALYSIS_CATEGORIES } from "./prices/analysisCategories";
 import { rankPopularPriceItems } from "@/lib/popularServices";
+import { isUltrasoundStudy } from "@/lib/imagingBooking";
 import Link from "next/link";
 import Image from "next/image";
 import { homeMetadata, homeStructuredData } from "./homeMetadata";
@@ -99,6 +100,13 @@ type PopularPriceDirection = {
   text: string;
   note: string;
 };
+
+function priceBookingHref(id: string, name: string, category: PriceItem["category"]) {
+  const imaging = isUltrasoundStudy({ id, category }) ? "ultrasound"
+    : category === "ct" || category === "mri" ? category : null;
+  const details = imaging ? `&bookingCategory=${imaging}&priceItemId=${encodeURIComponent(id)}` : "";
+  return `/contacts?service=${encodeURIComponent(name)}${details}#booking`;
+}
 
 const fallbackPriceDirectionDefinitions: Array<{
   reference: PriceReference;
@@ -334,8 +342,10 @@ export default async function Home() {
         amount: item.amount,
         turnaround: item.turnaround,
         href: `/prices?search=${encodeURIComponent(item.name)}`,
-        actionHref: `/contacts?service=${encodeURIComponent(item.name)}${["ct", "mri", "ultrasound", "doppler"].includes(item.category) ? `&bookingCategory=${item.category === "doppler" ? "ultrasound" : item.category}&priceItemId=${encodeURIComponent(item.id)}` : ""}#booking`,
-        keywords: (item.aliases ?? []).join(" "),
+        actionHref: priceBookingHref(item.id, item.name, item.category),
+        ...(isUltrasoundStudy(item)
+          ? { ultrasound: { category: item.category, aliases: item.aliases } }
+          : { keywords: (item.aliases ?? []).join(" ") }),
       })),
     ...centerLocations.map((location) => ({
       id: location.id,
@@ -474,7 +484,7 @@ export default async function Home() {
                 <PopularAnalysisButton itemId={item.priceItemId} />
               ) : <Link
                 className="outline-button"
-                href={`/contacts?service=${encodeURIComponent(item.title)}${["ct", "mri", "ultrasound", "doppler"].includes(item.category) ? `&bookingCategory=${item.category === "doppler" ? "ultrasound" : item.category}&priceItemId=${encodeURIComponent(item.priceItemId)}` : ""}#booking`}
+                href={priceBookingHref(item.priceItemId, item.title, item.category)}
               >
                 Записатися <span>→</span>
               </Link>}

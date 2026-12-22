@@ -9,7 +9,6 @@ import { PriceCatalog } from "./PriceCatalog";
 import {
   catalogItems,
   categoryOptions,
-  type CategoryId,
 } from "./priceData";
 
 export const metadata: Metadata = {
@@ -33,9 +32,9 @@ export default async function PricesPage({
   const initialCategory =
     requestedCategory === "analyses"
       ? "general"
-      : categoryOptions.some((category) => category.id === requestedCategory)
-        ? (requestedCategory as CategoryId)
-        : "all";
+      : requestedCategory === "ultrasound-group"
+        ? "ultrasound"
+        : categoryOptions.find(category => category.id === requestedCategory)?.id ?? "all";
   const initialQuery =
     typeof resolvedSearchParams.search === "string"
       ? resolvedSearchParams.search

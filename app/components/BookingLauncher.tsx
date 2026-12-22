@@ -350,6 +350,7 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
           </div>
           {!isDoctorBooking && !studies && imagingCategory && <>
             <BookingStudySelect id="quick-service" label="Послуга" value={service} options={studyOptions}
+              ultrasoundItems={imagingCategory === "ultrasound" ? studyItems : undefined}
               helpValue={imagingLabel} loading={studyOptionsLoading} disabled={submitting} onChange={value => { setService(value); setRequestedPriceItemId(undefined); }} />
             {selectedStudyPrice && <p className="quick-booking__hint" role="status">Орієнтовна вартість: <strong>{selectedStudyPrice.amount.toLocaleString("uk-UA")} ₴</strong></p>}
             {studyOptionsError && <div role="status">

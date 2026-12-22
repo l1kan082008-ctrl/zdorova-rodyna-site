@@ -15,6 +15,8 @@ import {
   readPriceCalculatorSelection,
   removePriceCalculatorSelection,
 } from "../prices/calculatorSelection";
+import type { PriceItem } from "../prices/priceData";
+import { scoreStudySearch } from "../search/studySearch";
 import {
   normalizeMedicalSearch,
   medicalHighlightParts,
@@ -34,6 +36,7 @@ export type HomeSearchItem = {
   href: string;
   actionHref: string;
   keywords?: string;
+  ultrasound?: Pick<PriceItem, "category" | "aliases">;
   searchIdentity?: string;
   isLaboratoryAnalysis?: boolean;
   amount?: number;
@@ -79,6 +82,17 @@ const groupAllLabels: Record<HomeSearchItem["kind"], string> = {
 
 const suggestions = ["КТ", "МРТ", "УЗД", "Аналізи", "Аналізи вдома"];
 
+function scoreHomeSearchItem(query: string, item: HomeSearchItem) {
+  if (item.ultrasound) {
+    return scoreStudySearch(query, {
+      id: item.id,
+      name: item.title,
+      categoryLabel: item.meta,
+      ...item.ultrasound,
+    });
+  }
+  return scoreMedicalSearch(query, item.title, `${item.meta} ${item.keywords ?? ""}`);
+}
 
 function SearchHighlight({ text, query }: { text: string; query: string }) {
   return <>{medicalHighlightParts(text, query).map((part, index) => part.matched ? <mark key={index}>{part.text}</mark> : part.text)}</>;
@@ -152,11 +166,7 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
             item,
             index,
             score: normalizedQuery && !isLaboratoryQuery
-              ? scoreMedicalSearch(
-                  normalizedQuery,
-                  item.title,
-                  `${item.meta} ${item.keywords ?? ""}`,
-                )
+              ? scoreHomeSearchItem(normalizedQuery, item)
               : 1,
           }))
           .filter((match) => match.score > 0);

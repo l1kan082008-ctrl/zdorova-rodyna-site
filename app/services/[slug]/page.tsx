@@ -8,7 +8,8 @@ import { sitePhoneHref } from "@/lib/siteSettings";
 import { formatPhoneNumber } from "@/lib/ukrainianPhone";
 import { getDirectionsUrl } from "../../contacts/locationData";
 import serviceStyles from "./CtServicePage.module.css";
-import { UltrasoundPriceList } from "./UltrasoundPriceList";
+import { UltrasoundExams } from "./UltrasoundExams";
+import { isUltrasoundStudy } from "@/lib/imagingBooking";
 import type { Metadata, ResolvingMetadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -1233,13 +1234,7 @@ export default async function ServiceDetailPage({
       ) : null}
 
       {isCinematicUltrasound && (
-        <section className="ultrasound-price-list" id="ultrasound-prices" aria-labelledby="ultrasound-prices-title">
-          <header className={serviceStyles.sectionTitle}>
-            <h2 id="ultrasound-prices-title">Ціна та запис на УЗД</h2>
-            <p>Оберіть дослідження, перегляньте вартість і запишіться. Інформація про підготовку доступна в розділі «Детальніше».</p>
-          </header>
-          <UltrasoundPriceList items={cardiologyPriceItems.filter(item => item.isActive !== false && ["ultrasound", "doppler"].includes(item.category))} />
-        </section>
+        <UltrasoundExams items={cardiologyPriceItems.filter(isUltrasoundStudy)} />
       )}
       {!isFamilyMedicine && !isConsultation && !isCinematicUltrasound && (isCardiology || service.facts.length > 0) ? (
       <section

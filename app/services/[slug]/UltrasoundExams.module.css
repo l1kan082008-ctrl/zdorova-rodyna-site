@@ -1,0 +1,83 @@
+.areas {
+  width: var(--site-content-width);
+  margin: 0 auto clamp(40px, 5vw, 72px);
+  scroll-margin-top: 110px;
+}
+
+.areas .content { width: 61%; }
+
+.areas .artwork {
+  inset: 0;
+  container-type: size;
+  mask-image: linear-gradient(to right, transparent 60%, #000 68%);
+}
+
+.tile {
+  position: absolute;
+  top: 50%;
+  left: 80%;
+  width: max(46cqw, 108cqh);
+  aspect-ratio: 1;
+  background: url("/ultrasound-areas/zones.webp") no-repeat;
+  background-size: 300% 400%;
+  translate: -50% -50%;
+  transition: scale .35s ease;
+  clip-path: inset(1%);
+}
+
+.areas a:hover .tile { scale: 1.02; }
+
+.prices:focus { outline: none; }
+.search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding-inline: 18px 6px;
+  margin-block: 16px;
+  border-radius: 28px;
+  border: 1px solid var(--ct-border);
+  color: var(--ct-teal);
+}
+.search:focus-within { border-color: var(--ct-teal); }
+.search input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ct-ink);
+  background: transparent;
+  border: 0;
+}
+.search input:focus-visible { outline: none; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search button, .empty button {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--ct-teal);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.search button { font-size: 24px; }
+.empty { text-align: center; padding: 24px 8px; }
+.empty p { margin: 0; }
+.empty button { text-decoration: underline; text-underline-offset: 4px; }
+
+@media (max-width: 760px) {
+  .prices header { margin-bottom: 20px; }
+}
+@media (max-width: 600px) {
+  .search { gap: 8px; margin-block: 12px; padding-inline-start: 14px; }
+  .search input::placeholder { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .areas a, .areas img, .areas .tile { transition: none; }
+  .areas a:hover { transform: none; }
+  .areas a:hover img { transform: scale(1.16); }
+  .areas a:hover .tile { scale: 1; }
+}

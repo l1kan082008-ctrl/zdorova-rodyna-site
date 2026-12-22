@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as ultrasoundZones from "../lib/ultrasoundZones.ts";
+import * as studySearch from "../app/search/studySearch.ts";
 
 // Run the real catalog, event listeners and ordered effects without browser/network I/O.
 function load(path, dependencies = {}, globals = {}) {
@@ -30,7 +32,7 @@ const items = [
   { id: "study-b", name: "Дослідження Б", category: "general", categoryLabel: "Аналізи", amount: 400, citoAvailable: true },
 ];
 
-function harness(seed = {}) {
+function harness(seed = {}, catalog = items, initialCategory = "all") {
   const storage = new Map(Object.entries(seed));
   const window = new EventTarget();
   const timers = new Map();
@@ -88,7 +90,10 @@ function harness(seed = {}) {
     react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "react-dom": { createPortal: child => child },
     "../components/CloseIcon": {}, "./PriceCategoryIcon": {},
-    "./priceData": { catalogItems: items },
+    "../components/UltrasoundZonePicker": { UltrasoundZonePicker: "ZonePicker" },
+    "@/lib/ultrasoundZones": ultrasoundZones,
+    "../search/studySearch": studySearch,
+    "./priceData": { catalogItems: catalog },
     "./analysisCategories": load("../app/prices/analysisCategories.ts"),
     "./deduplicateSearch": load("../app/prices/deduplicateSearch.ts"),
     "./calculatorSelection": selection,
@@ -107,7 +112,7 @@ function harness(seed = {}) {
       assert.ok(++passes < 30, "selection updates must settle without an event echo loop");
       if (dirty) {
         dirty = false; cursor = 0; effects = [];
-        tree = PriceCatalog({ initialItems: items });
+        tree = PriceCatalog({ initialItems: catalog, initialCategory });
         for (const effect of effects) effect();
       }
       const pending = [...timers.values()];
@@ -175,5 +180,49 @@ test("saved CITO hydrates and an external clear updates both sets without event 
   assert.equal(h.enabled("study-a"), false);
   assert.deepEqual(h.selection.readPriceCalculatorSelection(), []);
   assert.deepEqual(h.selection.readPriceCalculatorCitoSelection(), []);
+});
+
+test("ultrasound zones filter the catalog and retain the calculator selection across searches", () => {
+  const study = (id, name, category = "ultrasound") => ({
+    id, name, category, categoryLabel: category === "heart" ? "Кардіологія" : "УЗД", amount: 500,
+  });
+  const h = harness({}, [
+    study("knee", "УЗД колінного суглоба (одного)"),
+    study("both-knees", "УЗД колінних суглобів (обох)"),
+    study("copy", "УЗД колінного суглоба (одного)"),
+    { ...study("disabled", "УЗД колінного суглоба (архів)"), isActive: false },
+    study("official-uzd-004", "УЗД щитоподібної залози"),
+    study("official-uzd-017", "Доплерографія судин шиї", "doppler"),
+    study("official-uzd-012", "ЕХО (УЗД) серця", "heart"),
+    study("ecg", "ЕКГ", "heart"),
+  ], "ultrasound");
+  const find = test => nodes(h.flush()).find(test);
+  const picker = () => find(node => node.type === "ZonePicker").props;
+  const search = value => find(node => node.props?.id === "price-search").props.onChange({ target: { value } });
+  const rows = () => nodes(h.flush()).filter(node => node.props?.className?.startsWith("price-row-action"));
+
+  assert.equal(picker().total, 5);
+  assert.equal(rows().length, 5);
+  picker().onChange("joints");
+  assert.equal(rows().length, 2);
+  rows()[0].props.onClick();
+  search("коліно");
+  assert.equal(picker().value, "joints");
+  assert.equal(rows().length, 2);
+  assert.equal(rows()[0].props["aria-pressed"], true);
+  search("щитовидка");
+  assert.equal(rows().length, 0);
+  picker().onChange("");
+  assert.equal(rows().length, 1);
+  assert.match(rows()[0].props["aria-label"], /щитоподібної/);
+  search("");
+  picker().onChange("heart");
+  assert.equal(rows().length, 1);
+  assert.match(rows()[0].props["aria-label"], /ЕХО/);
+  picker().onChange("vessels");
+  assert.equal(rows().length, 1);
+  assert.match(rows()[0].props["aria-label"], /Доплерографія/);
+  assert.deepEqual(h.selection.readPriceCalculatorSelection(), ["knee"]);
+  assert.equal(h.checkout().searchParams.get("total"), "500");
 });
 
