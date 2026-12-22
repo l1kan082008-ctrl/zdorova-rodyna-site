@@ -822,9 +822,10 @@ test("CITO availability is configured per study while the surcharge is calculate
   assert.match(catalog, /role="switch"/);
   assert.match(catalog, /aria-checked=\{citoSelected\}/);
   assert.match(catalog, /setCitoForItem\(item\.id, !citoSelected\)/);
-  assert.match(catalog, /const \[citoOnly, setCitoOnly\]/);
+  assert.match(catalog, /const \[citoRequested, setCitoRequested\]/);
+  assert.match(catalog, /const citoOnly = citoRequested && citoAvailableCount > 0/);
   assert.match(catalog, /aria-pressed=\{citoOnly\}/);
-  assert.match(catalog, /!citoOnly \|\|[\s\S]*?item\.citoAvailable/);
+  assert.match(catalog, /citoOnly \? eligibleItems\.filter\(item => item\.citoAvailable\) : eligibleItems/);
   assert.match(catalog, /const CITO_CATEGORY_PREVIEW_COUNT = 4/);
   assert.match(catalog, /if \(isCitoOverview\)[\s\S]*?allVisibleGroups\.map/);
   assert.match(
@@ -845,7 +846,7 @@ test("CITO availability is configured per study while the surcharge is calculate
   );
   assert.match(
     catalog,
-    /setCitoOnly\(nextCitoOnly\)[\s\S]*?setCollapsedCategories\(new Set\(\)\)/,
+    /setCitoRequested\(!citoOnly\)[\s\S]*?if \(!citoOnly\) setCollapsedCategories\(new Set\(\)\)/,
   );
   assert.match(catalog, /Доступні CITO/);
   assert.match(catalog, /calculateCitoSurcharge\(citoSelectedCount\)/);

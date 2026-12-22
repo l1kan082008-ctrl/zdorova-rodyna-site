@@ -1,6 +1,7 @@
 "use client";
 import { CloseIcon } from "../components/CloseIcon";
-import { UltrasoundZonePicker } from "../components/UltrasoundZonePicker";
+import { ImagingZonePicker } from "../components/ImagingZonePicker";
+import { getImagingPriceZones } from "@/lib/imagingPriceZones";
 import { compareJointNames, getUltrasoundZones, inUltrasoundZone } from "@/lib/ultrasoundZones";
 import { deduplicatePriceSearch } from "./deduplicateSearch";
 import { ANALYSIS_CATEGORIES } from "./analysisCategories";
@@ -28,6 +29,7 @@ import {
   compareStudyMatches,
 } from "../search/medicalSearch";
 import { scoreStudySearch } from "../search/studySearch";
+import { scoreRadiologyPriceSearch } from "../search/radiologyPriceSearch";
 import {
   downloadCalculatorPdf,
   isCalculatorPdfPrepared,
@@ -97,6 +99,11 @@ const getCategoryIconId = (
 };
 
 const INITIAL_VISIBLE_COUNT = 24;
+const imagingLabels = { ct: "КТ", mri: "МРТ", ultrasound: "УЗД" };
+const shortCtLabels: Partial<Record<string, string>> = {
+  chest: "Грудна клітина",
+  abdomen: "Живіт і малий таз",
+};
 const CATEGORY_PREVIEW_COUNT = 3;
 const CITO_CATEGORY_PREVIEW_COUNT = 4;
 const INITIAL_VISIBLE_GROUP_COUNT = 5;
@@ -157,7 +164,7 @@ export function PriceCatalog({
     useState<PriceCategoryFilter>(defaultCategory);
   const [zoneId, setZoneId] = useState("");
   const [query, setQuery] = useState(initialQuery);
-  const [citoOnly, setCitoOnly] = useState(false);
+  const [citoRequested, setCitoRequested] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [citoSelectedIds, setCitoSelectedIds] = useState<string[]>([]);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
@@ -191,45 +198,54 @@ export function PriceCatalog({
   });
 
   const isUltrasound = activeCategory === "ultrasound-group";
-  const categoryItems = useMemo(() => {
+  const isTomography = activeCategory === "ct" || activeCategory === "mri";
+  const imagingCategory = isTomography ? activeCategory : isUltrasound ? "ultrasound" : null;
+  const imagingLabel = imagingCategory && imagingLabels[imagingCategory];
+  const eligibleItems = useMemo(() => {
     if (calculatorOnly) return [];
-    const filtered = initialItems.filter(item =>
-      item.isActive !== false && (!citoOnly || item.citoAvailable) &&
+    return initialItems.filter(item =>
+      item.isActive !== false &&
       (isUltrasound
         ? inUltrasoundZone(item, "")
         : matchesCategoryFilter(item.category, activeCategory)),
     );
-    return isUltrasound ? deduplicatePriceSearch(filtered, selectedIds) : filtered;
-  }, [activeCategory, isUltrasound, calculatorOnly, initialItems, citoOnly, selectedIds]);
-  const zones = useMemo(
-    () => isUltrasound ? getUltrasoundZones(categoryItems) : [],
-    [isUltrasound, categoryItems],
+  }, [activeCategory, isUltrasound, calculatorOnly, initialItems]);
+  const citoItems = imagingCategory ? eligibleItems : initialItems;
+  const citoAvailableCount = useMemo(
+    () => citoItems.filter(item => item.isActive !== false && item.citoAvailable).length,
+    [citoItems],
   );
+  // Preserve the lab filter when a patient visits a section without urgent studies.
+  const citoOnly = citoRequested && citoAvailableCount > 0;
+  const categoryItems = useMemo(() => {
+    const filtered = citoOnly ? eligibleItems.filter(item => item.citoAvailable) : eligibleItems;
+    return isUltrasound ? deduplicatePriceSearch(filtered, selectedIds) : filtered;
+  }, [eligibleItems, isUltrasound, citoOnly, selectedIds]);
+  const zones = useMemo(() => {
+    if (!imagingCategory) return [];
+    if (imagingCategory === "ultrasound") return getUltrasoundZones(categoryItems);
+    const groups = getImagingPriceZones(imagingCategory, categoryItems);
+    if (imagingCategory !== "ct") return groups;
+    return groups.map(group => ({ ...group, label: shortCtLabels[group.id] ?? group.label }));
+  }, [imagingCategory, categoryItems]);
   const selectedZone = zones.find(zone => zone.id === zoneId);
 
   const visibleItems = useMemo(() => {
-    const items = selectedZone
-      ? categoryItems.filter(item => inUltrasoundZone(item, selectedZone.id))
-      : categoryItems;
+    const items = !selectedZone ? categoryItems
+      : "items" in selectedZone ? selectedZone.items
+      : categoryItems.filter(item => inUltrasoundZone(item, selectedZone.id));
     const normalized = normalizeMedicalSearch(query);
     if (!normalized) return selectedZone?.id === "joints"
       ? items.sort((a, b) => compareJointNames(a.name, b.name))
       : items;
+    const score = isTomography ? scoreRadiologyPriceSearch : scoreStudySearch;
     const matches = items
-      .map((item, index) => ({ item, index, score: scoreStudySearch(normalized, item) }))
+      .map((item, index) => ({ item, index, score: score(normalized, item) }))
       .filter(({ score }) => score > 0)
       .sort(compareStudyMatches)
       .map(({ item }) => item);
     return isUltrasound ? matches : deduplicatePriceSearch(matches, selectedIds);
-  }, [categoryItems, selectedZone, isUltrasound, query, selectedIds]);
-
-  const citoAvailableCount = useMemo(
-    () =>
-      initialItems.filter(
-        (item) => item.citoAvailable,
-      ).length,
-    [initialItems],
-  );
+  }, [categoryItems, selectedZone, isUltrasound, isTomography, query, selectedIds]);
 
   const selectedItems = useMemo(
     () => initialItems.filter((item) => selectedIds.includes(item.id)),
@@ -287,12 +303,12 @@ export function PriceCatalog({
   const isInlineOverview =
     isAllOverview || isCitoOverview || isGroupedCategoryOverview;
 
-  const displayedGroups = useMemo(() => {
-    if (isUltrasound) {
+  const displayedGroups = useMemo<typeof allVisibleGroups>(() => {
+    if (imagingCategory) {
       // A zone can span multiple source categories. Keep one list and the original item IDs.
       return visibleItems.length ? [{
-        category: "ultrasound" as const,
-        categoryLabel: normalizeMedicalSearch(query) ? "Результати пошуку" : selectedZone?.label ?? "УЗД",
+        category: imagingCategory,
+        categoryLabel: normalizeMedicalSearch(query) ? "Результати пошуку" : selectedZone?.label ?? imagingLabels[imagingCategory],
         totalCount: visibleItems.length,
         items: selectedZone ? visibleItems : visibleItems.slice(0, visibleLimit),
         isPreview: false,
@@ -359,7 +375,7 @@ export function PriceCatalog({
     isCitoOverview,
     isGroupedCategoryOverview,
     isAllOverview,
-    isUltrasound,
+    imagingCategory,
     selectedZone,
     query,
     visibleGroupLimit,
@@ -685,13 +701,17 @@ export function PriceCatalog({
     });
   };
 
-  const clearSearch = () => {
-    setQuery("");
-    if (!isUltrasound) setActiveCategory("all");
+  const updateSearch = (value: string) => {
+    setQuery(value);
+    if (!imagingCategory) setActiveCategory("all");
     setCollapsedCategories(new Set());
     setExpandedPreviewCategories(new Set());
     setVisibleLimit(INITIAL_VISIBLE_COUNT);
     setVisibleGroupLimit(INITIAL_VISIBLE_GROUP_COUNT);
+  };
+
+  const clearSearch = () => {
+    updateSearch("");
     window.requestAnimationFrame(() => searchInputRef.current?.focus());
   };
 
@@ -808,15 +828,8 @@ export function PriceCatalog({
                 type="search"
                 aria-label="Пошук послуги"
                 value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  if (!isUltrasound) setActiveCategory("all");
-                  setCollapsedCategories(new Set());
-                  setExpandedPreviewCategories(new Set());
-                  setVisibleLimit(INITIAL_VISIBLE_COUNT);
-                  setVisibleGroupLimit(INITIAL_VISIBLE_GROUP_COUNT);
-                }}
-                placeholder={selectedZone ? "Пошук у вибраній зоні" : isUltrasound ? "Пошук дослідження УЗД" : "Пошук послуги"}
+                onChange={(event) => updateSearch(event.target.value)}
+                placeholder={selectedZone ? "Пошук у вибраній зоні" : imagingLabel ? `Пошук дослідження ${imagingLabel}` : "Пошук послуги"}
                 autoComplete="off"
               />
               {query ? (
@@ -830,37 +843,36 @@ export function PriceCatalog({
                 </button>
               ) : null}
             </label>
-            <button
-              className={`price-cito-filter${citoOnly ? " is-active" : ""}`}
-              type="button"
-              aria-pressed={citoOnly}
-              onClick={() => {
-                const nextCitoOnly = !citoOnly;
-                setCitoOnly(nextCitoOnly);
-                setExpandedPreviewCategories(new Set());
-                if (nextCitoOnly) {
-                  setCollapsedCategories(new Set());
-                }
-                setVisibleLimit(INITIAL_VISIBLE_COUNT);
-                setVisibleGroupLimit(INITIAL_VISIBLE_GROUP_COUNT);
-              }}
-            >
-              <span className="price-cito-filter-icon" aria-hidden="true">
-                ⚡
-              </span>
-              <span className="price-cito-filter-copy">
-                <strong>Доступні CITO</strong>
-                <small>Термінове виконання</small>
-              </span>
-              <span className="price-cito-filter-count">
-                {citoAvailableCount}
-              </span>
-            </button>
+            {citoAvailableCount > 0 && (
+              <button
+                className={`price-cito-filter${citoOnly ? " is-active" : ""}`}
+                type="button"
+                aria-pressed={citoOnly}
+                onClick={() => {
+                  setCitoRequested(!citoOnly);
+                  setExpandedPreviewCategories(new Set());
+                  if (!citoOnly) setCollapsedCategories(new Set());
+                  setVisibleLimit(INITIAL_VISIBLE_COUNT);
+                  setVisibleGroupLimit(INITIAL_VISIBLE_GROUP_COUNT);
+                }}
+              >
+                <span className="price-cito-filter-icon" aria-hidden="true">
+                  ⚡
+                </span>
+                <span className="price-cito-filter-copy">
+                  <strong>Доступні CITO</strong>
+                  <small>Термінове виконання</small>
+                </span>
+                <span className="price-cito-filter-count">
+                  {citoAvailableCount}
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="medical-price-table" role="tabpanel">
-              {isUltrasound && (
-                <UltrasoundZonePicker
+              {imagingCategory && (
+                <ImagingZonePicker
                   zones={zones}
                   total={categoryItems.length}
                   value={selectedZone?.id ?? ""}
@@ -1009,6 +1021,7 @@ export function PriceCatalog({
                               }
 
                               setActiveCategory(group.category);
+                              setZoneId("");
                               setCollapsedCategories(new Set());
                               setVisibleLimit(INITIAL_VISIBLE_COUNT);
                               setMobileCategoriesOpen(false);
@@ -1066,8 +1079,8 @@ export function PriceCatalog({
                 <div className="price-search-empty" role="status">
                   <h2>Послугу не знайдено</h2>
                   <p>
-                    {isUltrasound && citoOnly
-                      ? "Вимкніть фільтр CITO, щоб переглянути всі доступні дослідження УЗД."
+                    {imagingLabel && citoOnly
+                      ? `Вимкніть фільтр CITO, щоб переглянути доступні дослідження ${imagingLabel}.`
                       : selectedZone
                         ? "Спробуйте іншу назву або оберіть усі зони."
                         : "Спробуйте іншу назву або зателефонуйте адміністратору."}
@@ -1076,7 +1089,7 @@ export function PriceCatalog({
                     className="outline-button"
                     type="button"
                     onClick={() => {
-                      setCitoOnly(false);
+                      setCitoRequested(false);
                       clearSearch();
                     }}
                   >

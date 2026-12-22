@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { compareJointNames, getUltrasoundZones, inUltrasoundZone, matchesUltrasoundSearch, type UltrasoundItem, type UltrasoundZoneId } from "@/lib/ultrasoundZones";
-import { UltrasoundZonePicker } from "../../components/UltrasoundZonePicker";
+import { ImagingZonePicker } from "../../components/ImagingZonePicker";
 import { UltrasoundPriceList } from "./UltrasoundPriceList";
 import shared from "./CtServicePage.module.css";
 import styles from "./UltrasoundExams.module.css";
@@ -128,7 +128,7 @@ export function UltrasoundExams({ items }: { items: Study[] }) {
         <h2 id="ultrasound-prices-title">Ціна та запис на УЗД</h2>
         <p>Як підготуватися до обстеження, дивіться в розділі «Детальніше».</p>
       </header>
-      <UltrasoundZonePicker zones={zones} total={items.length} value={selected} onChange={chooseZone} />
+      <ImagingZonePicker zones={zones} total={items.length} value={selected} onChange={chooseZone} />
       <div className={styles.search}>
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round">
           <circle cx="10" cy="10" r="7.25" /><path d="m15.5 15.5 6 6" />

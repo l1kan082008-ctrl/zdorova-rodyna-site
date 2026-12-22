@@ -1,8 +1,19 @@
+@media (max-width: 1080px) {
+  .price-catalog-shell { scroll-margin-top: 104px; }
+}
+
+@media (min-width: 721px) {
+  .price-search-row > label:only-child { grid-column: 1 / -1; }
+}
+
 @media (max-width: 720px) {
   .price-catalog-shell {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "search search" "categories categories" "cito cito";
     gap: 12px;
+  }
+  .price-catalog-shell:not(:has(.price-cito-filter)) {
+    grid-template-areas: "search search" "categories categories";
   }
   .price-catalog-shell .price-table-panel,
   .price-table-panel .price-search-row { display: contents; }

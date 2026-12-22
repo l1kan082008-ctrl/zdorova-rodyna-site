@@ -26,6 +26,18 @@
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
+/* Nine CT/MRI zones plus the all-zones control. */
+@container (min-width: 860px) {
+  .grid:has(> button:nth-child(10):last-child) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@container (width < 860px) {
+  .grid:has(> button:nth-child(10):last-child) > button:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .grid button,
 .mobile {
   display: flex;

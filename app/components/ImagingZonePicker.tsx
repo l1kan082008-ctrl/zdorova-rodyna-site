@@ -1,6 +1,6 @@
 "use client";
 
-import styles from "./UltrasoundZonePicker.module.css";
+import styles from "./ImagingZonePicker.module.css";
 
 type Zone = { id: string; label: string; count?: number };
 
@@ -11,7 +11,7 @@ type Props = {
   onChange: (zoneId: string) => void;
 };
 
-export function UltrasoundZonePicker({ zones, total, value, onChange }: Props) {
+export function ImagingZonePicker({ zones, total, value, onChange }: Props) {
   if (!zones.length) return null;
 
   const options = [{ id: "", label: "Усі зони", count: total }, ...zones];
