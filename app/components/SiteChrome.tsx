@@ -558,7 +558,7 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
           aria-label={`Зателефонувати до медичного центру ${settings.phone}`}
           title={settings.phone}
         >
-          <Image src="/icons/phone.svg" width={26} height={26} alt="" />
+          <span className="header-mobile-call-icon" aria-hidden="true" />
         </a>
         <button
           ref={supportButtonRef}

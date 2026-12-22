@@ -1188,6 +1188,14 @@ footer {
   -webkit-tap-highlight-color: transparent;
 }
 
+.header-mobile-call-icon {
+  width: 26px;
+  height: 26px;
+  background: currentColor;
+  -webkit-mask: url("/icons/phone.svg") center / contain no-repeat;
+  mask: url("/icons/phone.svg") center / contain no-repeat;
+}
+
 .header-support-figure {
   display: block;
   width: 42px;
