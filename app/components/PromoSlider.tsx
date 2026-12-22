@@ -343,14 +343,14 @@ export function PromoSlider({ initialHolidayHours }: { initialHolidayHours: bool
                 className={`promo-slide promo-slide--${slide.theme}`}
                 key={`${clone ? `clone-${position}-` : ""}${slide.id}`}
                 aria-hidden={clone || selectedSlide !== index}
-                inert={clone || undefined}
                 style={{
                   "--promo-photo": ready ? responsiveBackground(src, 1280) : "none",
                   // The mobile crop is tall; retain enough source width for its full height.
                   "--promo-photo-mobile": ready ? responsiveBackground(src, 1080) : "none",
                 } as CSSProperties}
               >
-                <div className="promo-copy">
+                {/* The clone must receive swipes until the loop settles. Only its content is inert. */}
+                <div className="promo-copy" inert={clone || undefined}>
                   <span className="promo-eyebrow">{slide.eyebrow}</span>
                   <h2>{slide.title}</h2>
                   {slide.theme === "holiday" ? (

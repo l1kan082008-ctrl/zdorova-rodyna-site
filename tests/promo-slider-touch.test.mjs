@@ -52,7 +52,7 @@ function swipe({ lostOnTrack = false, dx = -150, dy = 0 } = {}) {
   track.onPointerMove(end);
   track.onPointerUp(end);
   render();
-  return { selected: dots.findIndex(dot => dot["aria-current"] === "true"), count: dots.length };
+  return { selected: dots.findIndex(dot => dot["aria-current"] === "true"), count: dots.length, slides: track.children };
 }
 
 test("a touch swipe starting on banner content survives the capture handoff in both directions", () => {
@@ -64,4 +64,13 @@ test("a touch swipe starting on banner content survives the capture handoff in b
 test("losing the track's own capture or scrolling vertically does not switch banners", () => {
   assert.equal(swipe({ lostOnTrack: true }).selected, 0);
   assert.equal(swipe({ dx: 18, dy: 150 }).selected, 0);
+});
+
+test("both loop clones accept the next swipe while their duplicated controls stay inert", () => {
+  const { slides } = swipe();
+  for (const clone of [slides[0], slides.at(-1)]) {
+    assert.equal(clone["aria-hidden"], true);
+    assert.ok(!clone.inert);
+    assert.equal(clone.children.find(child => child.className === "promo-copy").inert, true);
+  }
 });
