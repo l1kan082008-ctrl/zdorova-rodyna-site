@@ -317,6 +317,8 @@ export function PromoSlider({ initialHolidayHours }: { initialHolidayHours: bool
             if (event.pointerId === drag.current?.pointerId) finishDrag(false);
           }}
           onLostPointerCapture={(event) => {
+            // A touched child loses implicit capture when the track takes over. That event bubbles.
+            if (event.target !== event.currentTarget) return;
             if (event.pointerId === drag.current?.pointerId) finishDrag(false);
           }}
           onDragStart={(event) => event.preventDefault()}
