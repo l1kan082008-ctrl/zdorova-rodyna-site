@@ -81,6 +81,71 @@ const groupAllLabels: Record<HomeSearchItem["kind"], string> = {
 };
 
 const suggestions = ["КТ", "МРТ", "УЗД", "Аналізи", "Аналізи вдома"];
+const searchExamples = [
+  "УЗД коліна",
+  "Уролог",
+  "Феритин",
+  "МРТ хребта",
+  "Володимира Стельмаха 18м",
+  "КТ серця",
+  "Кардіолог",
+];
+
+function SearchExamples() {
+  const hintRef = useRef<HTMLSpanElement>(null);
+  const [text, setText] = useState(searchExamples[0]);
+
+  useEffect(() => {
+    const hint = hintRef.current;
+    if (!hint) return;
+
+    let index = 0;
+    let length = searchExamples[0].length;
+    let erasing = true;
+    let timer: number;
+    let inView = false;
+
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (!inView || document.hidden) return;
+      const complete = length === searchExamples[index].length;
+      const delay = complete ? 1500 : length === 0 ? 120 : erasing ? 25 : 55;
+      timer = window.setTimeout(step, delay);
+    };
+
+    function step() {
+      const example = searchExamples[index];
+      length += erasing ? -1 : 1;
+      setText(example.slice(0, length));
+      if (length === 0) {
+        index = (index + 1) % searchExamples.length;
+        erasing = false;
+      } else if (length === example.length) {
+        erasing = true;
+      }
+      schedule();
+    }
+
+    // The hint also leaves the viewport when reduced motion hides it.
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      schedule();
+    });
+    observer.observe(hint);
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, []);
+
+  return (
+    <span className="home-search-examples" ref={hintRef} aria-hidden="true">
+      {text}
+    </span>
+  );
+}
 
 function scoreHomeSearchItem(query: string, item: HomeSearchItem) {
   if (item.ultrasound) {
@@ -361,20 +426,23 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
         <label className="home-search-label" htmlFor="home-search-input">
           <strong>Знайти потрібне</strong>
         </label>
-        <input
-          id="home-search-input"
-          ref={desktopInputRef}
-          value={query}
-          onChange={(event) => {
-            updateQuery(event.target.value);
-            openSearch();
-          }}
-          onClick={openSearch}
-          onFocus={openSearch}
-          placeholder={mobileViewport ? "Послуга, лікар або аналіз" : "Послуга, лікар, аналіз або відділення"}
-          autoComplete="off"
-          aria-controls="home-search-results"
-        />
+        <div className="home-search-field">
+          <input
+            id="home-search-input"
+            ref={desktopInputRef}
+            value={query}
+            onChange={(event) => {
+              updateQuery(event.target.value);
+              openSearch();
+            }}
+            onClick={openSearch}
+            onFocus={openSearch}
+            placeholder={mobileViewport ? "Послуга, лікар або аналіз" : "Послуга, лікар, аналіз або відділення"}
+            autoComplete="off"
+            aria-controls="home-search-results"
+          />
+          {!isOpen && !query && <SearchExamples />}
+        </div>
         {query ? (
           <button
             type="button"

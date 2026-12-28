@@ -354,7 +354,7 @@ export default async function Home() {
       meta: `${location.city} · ${location.type}`,
       href: isInformationOnlyLocation(location) ? `/contacts#information-${location.id}` : `/contacts?location=${encodeURIComponent(location.id)}#locations`,
       actionHref: isInformationOnlyLocation(location) ? `/contacts#information-${location.id}` : `/contacts?location=${encodeURIComponent(location.id)}#locations`,
-      keywords: `${location.fullAddress} ${location.name} ${location.landmark ?? ""}`,
+      keywords: `${location.fullAddress} ${location.name.replaceAll("-", "")} ${location.landmark ?? ""}`,
     })),
   ];
 
