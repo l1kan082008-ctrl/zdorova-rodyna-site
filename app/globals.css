@@ -1611,24 +1611,6 @@ footer {
   }
 }
 
-.support-dialog-backdrop.is-closing {
-  animation: support-backdrop-out 180ms ease-in both;
-}
-
-.support-dialog-backdrop.is-closing .support-dialog {
-  animation: support-dialog-out 180ms ease-in both;
-}
-
-@keyframes support-backdrop-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
-@keyframes support-dialog-out {
-  from { opacity: 1; transform: translateY(0); }
-  to { opacity: 0; transform: translateY(8px); }
-}
-
 @media (max-width: 520px) {
   .support-dialog {
     padding: 20px 18px 18px;
@@ -1722,9 +1704,7 @@ footer {
 
 @media (prefers-reduced-motion: reduce) {
   .support-dialog-backdrop,
-  .support-dialog,
-  .support-dialog-backdrop.is-closing,
-  .support-dialog-backdrop.is-closing .support-dialog {
+  .support-dialog {
     animation: none;
   }
 

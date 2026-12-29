@@ -48,18 +48,13 @@
   to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
 }
 
-@keyframes dialog-backdrop-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .support-dialog,
   .quick-booking,
   .calculator-dialog,
   .branch-modal,
   .admin-history-dialog,
-  .support-dialog-backdrop:not(.is-closing),
+  .support-dialog-backdrop,
   .calculator-dialog-backdrop,
   .branch-modal-backdrop,
   .admin-history-backdrop,
@@ -1706,12 +1701,10 @@ body .faq-categories button:focus-visible { outline: 2px solid var(--teal); outl
   .doctors-page .doctor-directory-toolbar { margin-bottom: 16px; }
 }
 
-/* Blur is present on the first frame and disappears with the overlay.
-   No colour wash, gradient or separately animated backdrop. */
+/* Overlays have no colour wash or independent fade. */
 .home-search-backdrop,
 .site-menu-backdrop,
 .support-dialog-backdrop,
-.support-dialog-backdrop.is-closing,
 .calculator-dialog-backdrop,
 .branch-modal-backdrop,
 .admin-history-backdrop,
@@ -1724,6 +1717,31 @@ body .faq-categories button:focus-visible { outline: 2px solid var(--teal); outl
   background: transparent;
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
+}
+
+/* Keep the desktop form and blur on the same timeline. */
+@media (min-width: 1081px) and (prefers-reduced-motion: no-preference) {
+  .quick-booking-backdrop,
+  .support-dialog-backdrop {
+    --form-reveal: 200ms ease-out both;
+    animation: form-blur-in var(--form-reveal);
+  }
+
+  .quick-booking,
+  .support-dialog {
+    animation: form-fade-in var(--form-reveal);
+  }
+}
+
+@keyframes form-blur-in {
+  from {
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+}
+
+@keyframes form-fade-in {
+  from { opacity: 0; }
 }
 
 /* Keep long labels inside the shared gutter on narrow phones. */

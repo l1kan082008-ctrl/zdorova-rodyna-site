@@ -163,7 +163,6 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
   const [openNavigationMenu, setOpenNavigationMenu] = useState<string | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
   const { currentHours, submittedHours, captureSubmissionHours } = useBookingHours(supportOpen);
-  const [supportClosing, setSupportClosing] = useState(false);
   const [supportPhone, setSupportPhone] = useState("");
   const [supportError, setSupportError] = useState("");
   const [supportSubmitting, setSupportSubmitting] = useState(false);
@@ -192,22 +191,7 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
     return () => observer.disconnect();
   }, [home]);
 
-  const closeSupport = () => {
-    if (window.matchMedia("(max-width: 1080px), (prefers-reduced-motion: reduce)").matches) {
-      setSupportOpen(false);
-    } else {
-      setSupportClosing(true);
-    }
-  };
-
-  useEffect(() => {
-    if (!supportClosing) return;
-    const timer = window.setTimeout(() => {
-      setSupportOpen(false);
-      setSupportClosing(false);
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [supportClosing]);
+  const closeSupport = () => setSupportOpen(false);
 
   useModalDialog({
     open: menuOpen,
@@ -539,7 +523,6 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
             aria-expanded={supportOpen}
             onClick={(event) => {
               supportButtonRef.current = event.currentTarget;
-              setSupportClosing(false);
               setMenuOpen(false);
               setOpenNavigationMenu(null);
               setSupportError("");
@@ -569,7 +552,6 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
           aria-expanded={supportOpen}
           onClick={(event) => {
             supportButtonRef.current = event.currentTarget;
-            setSupportClosing(false);
             setMenuOpen(false);
             setOpenNavigationMenu(null);
             setSupportError("");
@@ -633,7 +615,7 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
       {supportOpen ? createPortal(
         <div
           ref={supportDialogRef}
-          className={`support-dialog-backdrop${supportClosing ? " is-closing" : ""}`}
+          className="support-dialog-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeSupport();
           }}

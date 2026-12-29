@@ -19,8 +19,9 @@ function load(path, dependencies = {}, globals = {}) {
 
 const { defaultSiteSettings } = load("../lib/siteSettings.ts");
 
-function environment(instant = "2026-11-02T05:59:30Z") {
+function environment(instant = "2026-11-02T05:59:30Z", { server = false } = {}) {
   let timestamp = Date.parse(instant), timerId = 0, cursor = 0;
+  let clockUpdates = 0;
   let hours = [...defaultSiteSettings.hours];
   const timers = new Map(), slots = [], effectSlots = [], effects = [];
   class ClockDate extends Date {
@@ -45,6 +46,11 @@ function environment(instant = "2026-11-02T05:59:30Z") {
   const window = { ...eventTarget(), setTimeout, clearTimeout };
   const document = { ...eventTarget(), visibilityState: "visible" };
   const react = {
+    useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot) {
+      if (server) return getServerSnapshot();
+      react.useEffect(() => subscribe(() => { clockUpdates++; }), [subscribe]);
+      return getSnapshot();
+    },
     useState(initial) {
       const slot = cursor++;
       if (!(slot in slots)) slots[slot] = typeof initial === "function" ? initial() : initial;
@@ -89,6 +95,7 @@ function environment(instant = "2026-11-02T05:59:30Z") {
   };
   return {
     react, runtime, clock, notices, render, advance, window, document, timers,
+    get clockUpdates() { return clockUpdates; },
     ready: () => advance(timestamp),
     jump: instant => { timestamp = Date.parse(instant); },
     setHours: value => { hours = value; },
@@ -105,13 +112,31 @@ function text(node) {
   return node && typeof node === "object" ? text(node.props?.children) : String(node ?? "");
 }
 
-test("first render is stable and a form left open updates exactly at opening and closing", () => {
+test("SSR stays neutral and client dialogs include the correct notice in their first frame", () => {
+  const ssr = environment(undefined, { server: true });
+  assert.equal(ssr.render(() => ssr.notices.useBookingHours()).currentHours, null);
+  assert.equal(ssr.timers.size, 0);
+  const h = environment();
+  const render = active => h.render(() => h.notices.useBookingHours(active));
+  assert.equal(render(false).currentHours, null);
+  assert.equal(render(true).currentHours.state, "closed");
+  h.ready();
+  assert.equal(h.clockUpdates, 0);
+  render(false);
+  h.jump("2026-11-02T06:10:00Z");
+  assert.equal(render(true).currentHours.state, "open");
+  render(false);
+  h.setHours(["За попередньою домовленістю"]);
+  assert.equal(render(true).currentHours.state, "unknown");
+  h.unmount();
+});
+
+test("a form left open updates exactly at opening and closing", () => {
   const h = environment();
   const render = () => h.render(() => h.notices.useBookingHours());
-  assert.equal(render().currentHours, null);
-  h.ready();
   assert.equal(render().currentHours.state, "closed");
   h.advance("2026-11-02T06:00:00Z");
+  assert.equal(h.clockUpdates, 1);
   assert.equal(render().currentHours.state, "open");
   h.advance("2026-11-02T17:00:00Z");
   assert.equal(render().currentHours.state, "open");
@@ -144,12 +169,14 @@ test("inactive callback avoids polling; returning to the tab refreshes its clock
   const render = active => h.render(() => h.notices.useBookingHours(active));
   assert.equal(render(false).currentHours, null);
   assert.equal(h.timers.size, 0);
-  render(true); h.ready();
+  assert.equal(render(true).currentHours.state, "closed");
   h.jump("2026-11-02T06:10:00Z");
   h.document.dispatch("visibilitychange");
+  assert.equal(h.clockUpdates, 1);
   assert.equal(render(true).currentHours.state, "open");
   h.jump("2026-11-02T18:01:00Z");
   h.window.dispatch("focus");
+  assert.equal(h.clockUpdates, 2);
   assert.equal(render(true).currentHours.state, "closed");
   assert.equal(render(false).currentHours, null);
   assert.equal(h.timers.size, 0);

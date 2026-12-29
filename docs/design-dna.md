@@ -50,7 +50,7 @@ Warm, trustworthy and precise medical care. The public site feels calm and human
 - Interactive overlays share `--overlay-blur: 24px` on a transparent background without tint, edge gradients or backdrop fade (owner preference, 2026-09-18). Do not stack content blur with backdrop blur. Decorative photo filters remain independent.
 
 - State transitions last 150–220 ms and animate opacity/transform only where possible.
-- Modal forms share a 300 ms ease entrance: opacity 0–1, scale .975–1 and a 16 px upward reveal; corners stay fixed. Reduced motion disables the reveal.
+- On desktop (above 1080 px), booking and callback forms fade in while the blur increases from 0 to 24 px over the same 200 ms ease-out interval. The panels stay centered at full size and close immediately. Both include any after-hours notice in the first frame. Other dialogs and mobile forms retain the 300 ms ease entrance with .975–1 scale and a 16 px upward reveal. Reduced motion shows the final panel and blur immediately.
 - Focus-visible rings are always present; controls retain semantic labels and keyboard behavior.
 - Destructive actions require confirmation.
 - Loading disables repeated submission and communicates progress.
