@@ -21,6 +21,12 @@ export const doctors = sqliteTable("doctors", {
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const doctorShowcaseOrder = sqliteTable("doctor_showcase_order", {
+  id: text("id").primaryKey(),
+  doctorIds: text("doctor_ids"),
+  revision: integer("revision").notNull(),
+});
+
 export const bookings = sqliteTable("bookings", {
   id: text("id").primaryKey(),
   reference: text("reference").notNull().unique(),

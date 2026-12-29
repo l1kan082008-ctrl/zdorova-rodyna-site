@@ -13,6 +13,8 @@ import "./home-refinements.css";
 import type { CSSProperties } from "react";
 import { listPopularBookingServices } from "./api/bookings/bookingStore";
 import { listPublicDoctors as listDoctors } from "./api/doctors/publicDoctors";
+import { getDoctorShowcaseOrder } from "./api/doctors/showcaseOrderStore";
+import { applyDoctorShowcaseOrder } from "@/lib/doctorShowcaseOrder";
 import { listPublicPriceItems } from "./api/prices/priceStore";
 import {
   getDefaultManagedServices,
@@ -296,16 +298,18 @@ function LineIcon({ type }: { type: string }) {
 
 export default async function Home() {
   const settings = await getSiteSettings();
-  const [priceDirections, doctors, priceItems, managedServices] = await Promise.all([
+  const [priceDirections, doctors, priceItems, managedServices, showcaseOrder] = await Promise.all([
     getPopularPriceDirections(),
     listDoctors(),
     listPublicPriceItems().catch(() => catalogItems),
     listManagedServices().catch(() => getDefaultManagedServices()),
+    getDoctorShowcaseOrder(),
   ]);
   const homeServiceDetails = managedServices
     .filter((service) => service.active && (service.showOnHome || service.slug === "ultrasound"))
     .sort((first, second) => first.sortOrder - second.sortOrder);
-  const showcaseDoctors = getPublicDoctors(doctors);
+  const publicDoctors = getPublicDoctors(doctors);
+  const showcaseDoctors = applyDoctorShowcaseOrder(publicDoctors, showcaseOrder);
   const searchItems: HomeSearchItem[] = [
     ...serviceDetails.map((service) => ({
       id: service.slug,
@@ -320,7 +324,7 @@ export default async function Home() {
           : ""
       }`,
     })),
-    ...showcaseDoctors.map((doctor) => ({
+    ...publicDoctors.map((doctor) => ({
       id: doctor.id,
       kind: "doctor" as const,
       title: doctor.name,

@@ -15,6 +15,7 @@ import styles from "./AdminShell.module.css";
 const sections = [
   { href: "/admin", label: "Огляд", icon: "overview", exact: true },
   { href: "/admin/doctors", label: "Лікарі", icon: "doctors" },
+  { href: "/admin/doctor-order", label: "Порядок лікарів", icon: "doctorOrder" },
   { href: "/admin/services", label: "Послуги", icon: "services" },
   { href: "/admin/bookings", label: "Заявки", icon: "bookings" },
   { href: "/admin/prices", label: "Прайс", icon: "prices" },
@@ -27,6 +28,7 @@ function NavigationIcon({ name }: { name: typeof sections[number]["icon"] | "ext
   const paths: Record<typeof name, ReactNode> = {
     overview: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h5v-6h4v6h5V9" /></>,
     doctors: <><circle cx="9" cy="7" r="3" /><path d="M3 21v-3a6 6 0 0 1 12 0v3M19 7v6m-3-3h6" /></>,
+    doctorOrder: <path d="M6 4v16m-3-3 3 3 3-3M12 5h9m-9 6h7m-7 6h4" />,
     services: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M12 8v8m-4-4h8" /></>,
     bookings: <><rect x="4" y="5" width="16" height="16" rx="3" /><path d="M8 3v4m8-4v4M4 11h16m-12 5h3m3 0h2" /></>,
     prices: <><path d="M4 4h7l9 9-7 7-9-9V4Z" /><circle cx="8" cy="8" r="1" /></>,

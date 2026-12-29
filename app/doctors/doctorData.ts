@@ -164,7 +164,8 @@ export function getDoctorSortOrder(doctor: Pick<Doctor, "id" | "sortOrder">): nu
   return doctor.sortOrder ?? getDefaultDoctorSortOrder(doctor.id);
 }
 
-export function compareDoctors(first: Doctor, second: Doctor): number {
+type DoctorSortFields = Pick<Doctor, "id" | "name" | "sortOrder">;
+export function compareDoctors(first: DoctorSortFields, second: DoctorSortFields): number {
   return getDoctorSortOrder(first) - getDoctorSortOrder(second) ||
     first.name.localeCompare(second.name, "uk-UA", { sensitivity: "base" }) ||
     first.id.localeCompare(second.id);

@@ -162,7 +162,8 @@ test("homepage search covers services, doctors, prices and locations", async () 
 
   assert.match(page, /<HomeSearch items=\{searchItems\}/);
   assert.match(page, /\.\.\.serviceDetails\.map/);
-  assert.match(page, /\.\.\.showcaseDoctors\.map/);
+  assert.match(page, /\.\.\.publicDoctors\.map/);
+  assert.match(page, /const showcaseDoctors = applyDoctorShowcaseOrder\(publicDoctors, showcaseOrder\)/);
   assert.match(page, /\.\.\.priceItems/);
   assert.match(page, /\.\.\.centerLocations\.map/);
   assert.match(search, /Послуга, лікар, аналіз або відділення/);

@@ -25,6 +25,12 @@ ALTER TABLE doctors ADD COLUMN IF NOT EXISTS is_active INTEGER NOT NULL DEFAULT 
 ALTER TABLE doctors ADD COLUMN IF NOT EXISTS sort_order INTEGER;
 ALTER TABLE doctors ADD COLUMN IF NOT EXISTS reporting_modalities TEXT;
 
+CREATE TABLE IF NOT EXISTS doctor_showcase_order (
+  id TEXT PRIMARY KEY CHECK (id = 'home'),
+  doctor_ids TEXT,
+  revision INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS doctor_specialties (
   specialty_key TEXT PRIMARY KEY,
   name TEXT NOT NULL,

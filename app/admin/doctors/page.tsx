@@ -11,9 +11,8 @@ import {
   useState,
 } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import DoctorAvatar from "./DoctorAvatar";
 import { useRouter } from "next/navigation";
-import { canOptimizeImage, resolveImageSource } from "@/lib/imageSource";
 import { centerLocations, type CenterLocation } from "../../contacts/locationData";
 import { isInformationOnlyLocation } from "@/lib/locationPolicy";
 import { additionalDoctorSpecialtyOptions } from "../../doctors/doctorCategories";
@@ -31,7 +30,6 @@ import {
   defaultDoctors,
   doctorPatientGroupOptions,
   doctorReportingOptions,
-  getDoctorInitials,
   isDoctorRadiologist,
   weekDays,
   type Doctor,
@@ -100,13 +98,6 @@ function useSpecialtySaving() {
   return { specialtySaving, specialtySavingRef, onSpecialtySavingChange };
 }
 
-function DoctorAvatar({ doctor, sizes }: { doctor: Pick<Doctor, "photoUrl" | "name">; sizes: string }) {
-  const [failedSource, setFailedSource] = useState("");
-  return doctor.photoUrl && failedSource !== doctor.photoUrl ? (
-    <Image src={resolveImageSource(doctor.photoUrl)} unoptimized={!canOptimizeImage(doctor.photoUrl)} alt="" fill sizes={sizes} quality={85} onError={() => setFailedSource(doctor.photoUrl)} />
-  ) : getDoctorInitials(doctor.name);
-}
-
 function DoctorPublicationFields({ isActive, sortOrder, onActiveChange, onOrderChange }: {
   isActive: boolean;
   sortOrder: string;
@@ -121,7 +112,7 @@ function DoctorPublicationFields({ isActive, sortOrder, onActiveChange, onOrderC
         <span className="admin-toggle" aria-hidden="true"><span /></span>
       </label>
       <label>
-        Порядок показу
+        Порядок у каталозі
         <input type="number" min="0" max="2147483647" step="1" required value={sortOrder} onChange={(event) => onOrderChange(event.target.value)} />
         <small>Менше число — вище у списку. Однакові значення — за ім’ям.</small>
       </label>
