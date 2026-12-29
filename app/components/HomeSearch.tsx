@@ -172,6 +172,24 @@ const countNoun = (count: number, forms: [string, string, string]) => {
 const formatPrice = (amount: number) =>
   `${new Intl.NumberFormat("uk-UA").format(amount)} ₴`;
 
+function SearchResultLink({ item, onClick }: { item: HomeSearchItem; onClick: () => void }) {
+  const isBooking = item.kind === "doctor" && !item.actionHref.startsWith("tel:");
+  const label = isBooking ? "Записатися"
+    : item.kind === "doctor" ? "Зателефонувати"
+    : item.kind === "service" ? "Переглянути"
+    : "Детальніше";
+
+  return (
+    <Link
+      className={isBooking ? "book-button" : "home-search-result-action"}
+      href={item.actionHref}
+      onClick={onClick}
+    >
+      {label}
+    </Link>
+  );
+}
+
 export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
   const settings = useSiteSettings();
   const [query, setQuery] = useState("");
@@ -590,25 +608,7 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
                             </span>
                           </button>
                         ) : (
-                          <Link
-                            className="home-search-result-action"
-                            href={item.actionHref}
-                            onClick={closeSearch}
-                          >
-                            <span className="home-search-result-action-label">
-                              {item.kind === "doctor"
-                                ? (item.actionHref.startsWith("tel:") ? "Зателефонувати" : "Записатися")
-                                : item.kind === "service"
-                                  ? "Переглянути"
-                                  : "Детальніше"}
-                            </span>
-                            <span
-                              className="home-search-result-action-icon"
-                              aria-hidden="true"
-                            >
-                              →
-                            </span>
-                          </Link>
+                          <SearchResultLink item={item} onClick={closeSearch} />
                         )}
                       </article>
                     ))}
@@ -624,7 +624,7 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
                     }
                     onClick={closeSearch}
                   >
-                    {isLaboratoryQuery && group.kind === "service" ? "Усі послуги" : groupAllLabels[group.kind]} <span aria-hidden="true">→</span>
+                    {isLaboratoryQuery && group.kind === "service" ? "Усі послуги" : groupAllLabels[group.kind]}
                   </Link>
                 </section>
               ))}
@@ -634,7 +634,7 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
               <strong>Нічого не знайшли за цим запитом</strong>
               <p>Спробуйте коротшу назву або зверніться до адміністратора.</p>
               <a className="home-search-admin-call" href={sitePhoneHref(settings.phone)} onClick={closeSearch}>
-                Зателефонувати адміністратору <span aria-hidden="true">→</span>
+                Зателефонувати адміністратору
               </a>
             </div>
           )}
@@ -647,11 +647,10 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
                 <strong aria-label={`Обрано досліджень: ${selectedPriceIds.length}`}>
                   {selectedPriceIds.length}
                 </strong>
-                <span aria-hidden="true">→</span>
               </button>
             ) : (
               <Link href={priceResultsHref}>
-                Переглянути весь прайс <span>→</span>
+                Переглянути весь прайс
               </Link>
             )}
           </div>

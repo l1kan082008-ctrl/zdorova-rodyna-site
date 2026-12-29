@@ -6195,9 +6195,12 @@ footer {
   color: #fff;
 }
 
-.price-search-row input:focus {
-  border-color: var(--teal);
-  box-shadow: 0 0 0 3px rgba(20, 126, 129, 0.1);
+.price-search-row label:has(input:focus-visible)::before {
+  border-color: var(--ink-dark);
+}
+
+.price-search-row label:has(input:focus-visible)::after {
+  background: var(--ink-dark);
 }
 
 .price-cito-filter {
@@ -16071,7 +16074,6 @@ body.calculator-is-open .site-header {
 .home-search-group-all {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
   width: fit-content;
   margin-top: 12px;
   min-height: 44px;
@@ -16082,19 +16084,9 @@ body.calculator-is-open .site-header {
   transition: color 160ms ease;
 }
 
-.home-search-group-all span {
-  font-size: 15px;
-  transition: transform 160ms ease;
-}
-
 .home-search-group-all:hover,
 .home-search-group-all:focus-visible {
   color: var(--orange);
-}
-
-.home-search-group-all:hover span,
-.home-search-group-all:focus-visible span {
-  transform: translateX(4px);
 }
 
 .home-search-result {
@@ -16194,6 +16186,13 @@ body.calculator-is-open .site-header {
   color: var(--ink);
   font-size: 13px;
   white-space: nowrap;
+}
+
+.home-search-result > .book-button {
+  min-height: 44px;
+  margin-right: 10px;
+  padding: 0 16px;
+  font-size: 12px;
 }
 
 .home-search-result-action {
@@ -16495,11 +16494,16 @@ body.calculator-is-open .site-header {
 
   .home-search-result-main {
     grid-template-columns: minmax(0, 1fr);
-    padding-right: 6px;
+    padding-inline: 0 6px;
   }
 
   .home-search-result-main.has-photo {
     grid-template-columns: 42px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .home-search-result-main.has-photo .home-search-result-copy small {
+    white-space: normal;
   }
 
   .home-search-price {
@@ -16516,15 +16520,20 @@ body.calculator-is-open .site-header {
     display: grid;
     place-items: center;
     gap: 0;
-    width: 44px;
-    height: 44px;
-    min-height: 0;
-    padding: 0;
     line-height: 1;
   }
 
+  .home-search-result > .book-button,
+  .home-search-result-action {
+    margin-right: 0;
+    padding-inline: 10px;
+  }
+
   .home-search-result-action.is-add {
+    width: 44px;
     min-width: 44px;
+    height: 44px;
+    padding: 0;
   }
 
   .home-search-result-action-label {

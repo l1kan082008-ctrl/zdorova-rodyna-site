@@ -1592,7 +1592,7 @@ body :is(.price-search-row input, .doctor-directory-toolbar input, .doctor-direc
   box-shadow: none;
   font-size: 16px;
 }
-body :is(.price-search-row input, .doctor-directory-toolbar input, .doctor-directory-toolbar select):focus,
+body :is(.doctor-directory-toolbar input, .doctor-directory-toolbar select):focus,
 body .faq-search:focus-within {
   border-color: var(--dialog-field-focus);
   outline: none;
