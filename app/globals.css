@@ -16193,6 +16193,7 @@ body.calculator-is-open .site-header {
   margin-right: 10px;
   padding: 0 16px;
   font-size: 12px;
+  transform: none;
 }
 
 .home-search-result-action {
