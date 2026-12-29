@@ -201,7 +201,7 @@ function LineIcon({ type }: { type: string }) {
         return (
           <>
             <path d="M17 47a25 25 0 1 1 30 0M24 36a13 13 0 1 1 16 0" />
-            <path d="M26 34h12l9 17H17l9-17ZM22 51v7h20v-7M28 12h8" />
+            <path d="M26 34h12l9 17H17l9-17ZM22 51v7h20v-7M28 7.4h8" />
           </>
         );
       case "shield":
