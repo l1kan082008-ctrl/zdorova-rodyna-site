@@ -33,7 +33,14 @@ export function getDoctorCityOptions(doctors: Doctor[], { byCity, availableCitie
     slug,
     doctors: doctors.flatMap(({ id, name, specialty }) => {
       const branches = byCity[slug].get(id);
-      return branches ? [{ id, name, specialty, branch: branches.map(branch => branch.fullAddress).join("\n") }] : [];
+      if (!branches) return [];
+      const addresses = branches.map(branch => branch.fullAddress);
+      // The live branch may omit the former street name. Keep it searchable
+      // without changing the address used on cards or for appointments.
+      if (slug === "rivne" && branches.some(branch => branch.id === "stelmakha-18m")) {
+        addresses.push("м. Рівне, вул. Курчатова, 18-М");
+      }
+      return [{ id, name, specialty, branch: addresses.join("\n") }];
     }),
   }));
 }

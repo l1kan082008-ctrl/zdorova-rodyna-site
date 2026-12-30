@@ -197,6 +197,28 @@ test("address searches keep exactly the same doctors before and after choosing a
   assert.deepEqual(render("reporting"), { doctors: ["reporting"], cities: [] });
 });
 
+test("the current Rivne address still matches the former street name without changing the displayed branch", t => {
+  const search = t.mock.method(navigation, "useSearchParams");
+  const { centerLocations } = load("app/contacts/locationData.ts");
+  const address = "м. Рівне, вул. Володимира Стельмаха, 18-М";
+  const locations = centerLocations.map(location => location.id === "stelmakha-18m"
+    ? { ...location, fullAddress: address } : location);
+  const catalog = [{ ...defaultDoctors[0], id: "current", specialty: "Уролог", branch: address }];
+  const directory = groupDoctorsByCity(catalog, locations);
+  const cityOptions = getDoctorCityOptions(catalog, directory);
+  for (const city of [undefined, "rivne"]) {
+    for (const query of ["Курчатова", "Курчатова 18", "Стельмаха, 18", "Курчатова 19"]) {
+      search.mock.mockImplementation(() => new URLSearchParams({ search: query }));
+      const html = renderToStaticMarkup(React.createElement(DoctorsDirectory, {
+        initialDoctors: catalog, cityOptions, city, cityBranches: city && Object.fromEntries(directory.byCity[city]),
+      }));
+      assert.equal(html.includes("doctor-card-current"), query !== "Курчатова 19", query);
+      if (query !== "Курчатова 19") assert.ok(html.includes(address), query);
+    }
+  }
+  assert.equal(directory.byCity.rivne.get("current")[0].fullAddress, address);
+});
+
 test("ultrasound directory links to the service for both entry points and the selected city", (t) => {
   const search = t.mock.method(navigation, "useSearchParams");
   const initialDoctors = [{ ...defaultDoctors[0], specialty: "Лікар УЗД" }];
