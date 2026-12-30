@@ -185,7 +185,7 @@ function harness(responseOverride, options = {}) {
     "./useBookingConfirmation": confirmation,
     "./BookingHoursNotice": {
       BookingHoursNotice: Symbol("BookingHoursNotice"),
-      useBookingHours: () => ({ currentHours: null, submittedHours: null, captureSubmissionHours() {} }),
+      useBookingHours: () => ({ currentHours: options.currentHours ?? null, submittedHours: null, captureSubmissionHours() {} }),
     },
     "@/lib/bookingDetails": load("../lib/bookingDetails.ts"),
     "@/lib/screening40": screening,
@@ -470,6 +470,27 @@ for (const phone of ["", "067", "067123456", "0000000000"]) {
     assert.ok(nodes(h.render()).some(n => n.props?.role === "alert"));
   });
 }
+
+test("mobile validation reports only the first invalid field and clears the phone warning on edit", context => {
+  const h = harness();
+  context.after(h.dispose);
+  h.window.matchMedia = () => ({ matches: true });
+  const phone = () => nodes(h.render()).find(n => n.props?.id === "quick-phone");
+  const form = nodes(h.render()).find(n => n.type === "form");
+  const input = { focus() {} };
+  const currentTarget = { querySelector: () => input };
+  let suppressed = 0;
+  const invalid = { currentTarget, preventDefault() { suppressed++; }, stopPropagation() {} };
+  form.props.onInvalidCapture({ ...invalid, target: input });
+  assert.equal(suppressed, 0);
+  phone().props.onInvalid({ currentTarget: input, preventDefault() {} });
+  form.props.onInvalidCapture({ ...invalid, target: {} });
+  assert.equal(suppressed, 1);
+  assert.equal(phone().props["aria-invalid"], true);
+  phone().props.onChange({ target: { value: "050" } });
+  assert.equal(phone().props["aria-invalid"], undefined);
+  assert.equal(h.requests.length, 0);
+});
 
 test("honeypot decoy confirmation never becomes an analytics conversion", async () => {
   const h = harness(undefined, { website: "https://bot.invalid" });
@@ -843,6 +864,43 @@ function studyPriceText(tree) {
   const price = nodes(tree).find(node => node.props?.className === "quick-booking__hint" && text(node).startsWith("Орієнтовна вартість:"));
   return price ? text(price) : "";
 }
+
+test("mobile summary keeps the selected study and verified price through editing without submitting", async context => {
+  const item = priceItems[0];
+  const h = harness(undefined, {
+    url: bookingUrl({ service: item.name, bookingCategory: "ct", priceItemId: item.id, total: "1" }),
+    currentHours: { state: "closed", hours: [] },
+  });
+  context.after(h.dispose);
+  const toggle = tree => nodes(tree).find(n => n.props?.["aria-controls"] === "quick-options");
+  const summary = tree => nodes(tree).find(n => n.props?.className?.includes("quick-booking__summary"));
+  const options = tree => nodes(tree).find(n => n.props?.id === "quick-options");
+  const tree = await h.flush();
+  assert.ok(text(nodes(tree).find(n => n.props?.id === "quick-booking-description")).includes("Адміністратор зателефонує в робочі години"));
+  assert.ok(text(summary(tree)).includes(item.name));
+  assert.match(text(summary(tree)), /1\s200\s+₴/u);
+  assert.equal(options(tree).props["data-collapsed"], true);
+  assert.equal(toggle(tree).props.type, "button");
+  toggle(tree).props.onClick();
+  const expanded = h.render();
+  assert.equal(toggle(expanded).props["aria-expanded"], true);
+  assert.equal(options(expanded).props["data-collapsed"], false);
+  assert.equal(serviceControl(expanded).props.value, item.name);
+  toggle(expanded).props.onClick();
+  const collapsed = h.render();
+  assert.equal(text(summary(collapsed)), text(summary(tree)));
+  assert.equal(nodes(collapsed).filter(n => n.props?.type === "submit").length, 1);
+  assert.equal(h.requests.length, 0);
+});
+
+test("mobile optional controls never contain the required home visit address", async context => {
+  const h = harness(undefined, { url: bookingUrl({ service: "Медсестра додому" }) });
+  context.after(h.dispose);
+  const tree = await h.flush();
+  const address = nodes(tree).find(n => n.props?.id === "quick-address");
+  assert.equal(address.props.required, true);
+  assert.ok(!nodes(nodes(tree).find(n => n.props?.id === "quick-options")).includes(address));
+});
 
 test("single-study price preview ignores a URL total and the saved price comes from the server catalog", async context => {
   const item = priceItems[0];

@@ -118,7 +118,7 @@ Within the shared public frame, mobile header logos may shrink while action targ
 
 CT/MRI body-area cards have no decorative border in default or hover states. Their shadows use neutral black alpha (.055 at rest, .10 on hover), without a teal cast. Preserve the visible keyboard-only focus outline and the original anatomy artwork.
 
-At <=760px, booking dialogs use a compact rhythm: 20px padding, 12px between form blocks, 6px label gaps and 16px after the introduction. Selected-doctor and study summaries sit directly on the white form, with a muted label, 16px semibold value, 4px gap and a neutral bottom divider. They have no coloured panel or side rail; bottom padding is 16px on desktop and 12px on mobile. Keep 48px fields and submit actions, 44px comment/consent targets, full branch addresses and existing Safari overlay behavior. Desktop dialog spacing is unchanged.
+At <=760px, the booking form uses 18px side padding, 12px between blocks and 6px label gaps. Keep the title and submit action visible while the middle scrolls. Start with a short callback explanation, including after-hours timing when applicable. Show selected services and full addresses on white with neutral dividers. Allow editing in place and keep optional comments and long lists collapsed initially. Keep required fields visible, 48px inputs and submit actions, 44px minimum touch targets and Safari safe areas. Desktop dialog spacing is unchanged.
 
 The family declaration application retains its approved mint background (#edf6f5) with a subtle upper-right radial teal highlight (rgba(42,165,164,.16), fading at 34%). This is an intentional exception to neutral information surfaces.
 

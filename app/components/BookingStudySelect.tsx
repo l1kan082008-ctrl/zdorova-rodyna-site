@@ -54,11 +54,13 @@ export function BookingStudySelect({ id, label, value, options, ultrasoundItems,
     if (!expanded) return;
     searchRef.current?.focus({ preventScroll: true });
     const panel = panelRef.current;
-    const dialog = rootRef.current?.closest<HTMLElement>(".quick-booking");
+    const body = rootRef.current?.closest<HTMLElement>(".quick-booking__body");
+    const dialog = body && body.scrollHeight > body.clientHeight ? body : rootRef.current?.closest<HTMLElement>(".quick-booking");
     if (panel && dialog) {
       const bounds = panel.getBoundingClientRect();
       const viewport = dialog.getBoundingClientRect();
-      if (bounds.bottom > viewport.bottom - 12) dialog.scrollTop += bounds.bottom - viewport.bottom + 12;
+      const overflow = Math.min(bounds.bottom - viewport.bottom + 12, bounds.top - viewport.top - 12);
+      if (overflow > 0) dialog.scrollTop += overflow;
     }
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false);

@@ -32,6 +32,7 @@ const services = [
   "Сімейна медицина", "Комплекс досліджень",
 ];
 const helpService = "Допоможіть обрати послугу";
+const phoneError = "Перевірте номер телефону: вкажіть повний номер.";
 type BookingOpening = { url: URL; session: object };
 
 // Keep real booking URLs as a fallback and preserve modified/new-tab clicks.
@@ -116,6 +117,7 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
   const bookingTotal = imagingCategory ? selectedStudyPrice ? String(selectedStudyPrice.amount) : "" : total;
   const [locationId, setLocationId] = useState(isScreening ? "" : params.get("location") || "");
   const [phone, setPhone] = useState("");
+  const [editingDetails, setEditingDetails] = useState(false);
   const [locations, setLocations] = useState<CenterLocation[]>([]);
   const [locationsLoading, setLocationsLoading] = useState(!isScreening);
   const [locationStatus, setLocationStatus] = useState("");
@@ -144,6 +146,18 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
   const branchLoading = locationsLoading || (isDoctorBooking && doctorLookupStatus === "loading");
   const canAutoSelect = !branchLoading && availableLocations.length === 1 && !availableLocations[0].requiresConfirmation && (!isDoctorBooking || assignedBranches);
   const selectedLocation = branchLoading ? undefined : canAutoSelect ? availableLocations[0] : availableLocations.find(({ id }) => id === locationId);
+  const afterHours = currentHours && currentHours.state !== "open";
+  const callback = afterHours ? "Адміністратор зателефонує в робочі години" : "Адміністратор зателефонує";
+  const canEditService = !isDoctorBooking && !studies;
+  const canEditLocation = !isHomeVisit && !canAutoSelect && availableLocations.length > 0;
+  const detailsRequired = studyOptionsError || Boolean(selectedLocation?.requiresConfirmation);
+  const hasService = canEditService && service !== helpService;
+  const detailsLabel = editingDetails ? "Згорнути"
+    : imagingCategory && service === imagingLabel ? "Обрати дослідження"
+    : canEditService && !hasService ? "Обрати послугу та відділення"
+    : canEditLocation && !selectedLocation ? canEditService ? "Уточнити послугу та відділення" : "Обрати відділення"
+    : "Змінити";
+  const studyNames = studies ? studies.split(" | ") : [];
   const formType = isScreening ? "screening_40" : "appointment";
   useBookingConfirmation(reference === savedReference ? reference : "", formType);
   useEffect(() => { trackBookingFormOpen(opening, formType); }, [opening, formType]);
@@ -157,6 +171,35 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
     initialFocusRef: closeButtonRef,
     onClose: closeBooking,
   });
+
+  // Mobile keyboards can shrink the visible viewport without changing CSS dvh.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const dialog = overlayRef.current?.querySelector<HTMLElement>(".quick-booking");
+    if (!viewport || !dialog) return;
+    const mobile = window.matchMedia("(max-width: 760px)");
+    const fitKeyboard = (event?: Event) => {
+      const keyboard = mobile.matches && viewport.scale === 1 && window.innerHeight - viewport.height > 80;
+      dialog.toggleAttribute("data-keyboard", keyboard);
+      if (!keyboard) {
+        dialog.style.removeProperty("--booking-height");
+        dialog.style.removeProperty("--booking-top");
+        return;
+      }
+      dialog.style.setProperty("--booking-height", `${viewport.height}px`);
+      dialog.style.setProperty("--booking-top", `${viewport.offsetTop}px`);
+      if (event?.type === "resize" && document.activeElement instanceof HTMLElement && dialog.contains(document.activeElement)) {
+        document.activeElement.scrollIntoView({ block: "nearest" });
+      }
+    };
+    fitKeyboard();
+    viewport.addEventListener("resize", fitKeyboard);
+    viewport.addEventListener("scroll", fitKeyboard);
+    return () => {
+      viewport.removeEventListener("resize", fitKeyboard);
+      viewport.removeEventListener("scroll", fitKeyboard);
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -243,7 +286,7 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
     }
     const phoneDigits = phone.replace(/\D/g, "");
     if (phoneDigits.length !== 10 || !phoneDigits.startsWith("0") || /^(\d)\1+$/u.test(phoneDigits)) {
-      setError("Перевірте номер телефону: вкажіть повний номер.");
+      setError(phoneError);
       form.querySelector<HTMLInputElement>('input[name="phone"]')?.focus();
       return;
     }
@@ -319,67 +362,120 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
       <button className="book-button" type="button" onClick={onClose}>Готово</button>
     </div> : <>
       <h2 id="quick-booking-title">{isScreening ? "Заявка на скринінг 40+" : isHomeVisit ? "Замовити виїзд медсестри" : isLabInquiry ? "Уточнення щодо аналізів" : "Запис на прийом"}</h2>
-      <p id="quick-booking-description">{isHomeVisit ? "Виїзд доступний у Рівному та передмісті до 20 км. Адміністратор уточнить аналізи, адресу та зручний час." : isLabInquiry ? "Залиште контакти — адміністратор допоможе уточнити аналізи, вартість і підготовку. Забір у центрі — без попереднього запису, у порядку живої черги." : "Залиште контакти — адміністратор погодить з вами час візиту."}</p>
-      <form onSubmit={preventNativeBookingSubmit} aria-busy={submitting}>
-        <fieldset disabled={submitting}>
-          {isScreening ? <>
-            <div className="quick-booking__selection"><span>Послуга</span><strong>{screeningServiceName}</strong></div>
-            <div className="quick-booking__selection" aria-live="polite" aria-busy={doctorLookupStatus === "loading"}>
-              <span>Обраний лікар</span>
-              {screeningDoctorReady ? <strong>{doctor}</strong> : doctorLookupStatus === "loading" ? <strong>Завантажуємо дані лікаря…</strong> : <>
-                <p role="alert">Не вдалося підтвердити вибір лікаря.</p>
-                <button className="outline-button" type="button" onClick={() => { setDoctorLookupStatus("loading"); setError(""); setDoctorLookupAttempt(value => value + 1); }}>Спробувати ще раз</button>
-                <Link href="/services/screening-40#screening-doctors" onClick={onClose}>Обрати іншого лікаря</Link>
-              </>}
-            </div>
-          </> : (doctor || studies) && <div className="quick-booking__selection">
-            <span>{doctor ? "Обраний лікар" : studies ? "Обрані дослідження" : "Обране дослідження"}</span><strong>{doctor || studies.replaceAll(" | ", ", ")}</strong>
-            {total && Number.isFinite(Number(total)) && <span>Орієнтовно {Number(total).toLocaleString("uk-UA")} ₴</span>}
-          </div>}
-          <div className="quick-booking__fields">
-            <label htmlFor="quick-name">{isScreening ? "Прізвище, ім’я та по батькові" : "Ваше ім’я"}<input id="quick-name" name="name" autoComplete="name" minLength={2} maxLength={100} placeholder={isScreening ? "П.І.Б." : "Ім’я"} required /></label>
-            <label htmlFor="quick-phone">Номер телефону<span className="quick-booking__phone"><span aria-hidden="true">+38</span><input id="quick-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel-national" value={phone} onChange={(event) => setPhone(formatBookingPhone(event.target.value))}
-              pattern="(?!000 000 00 00)0[0-9]{2} [0-9]{3} [0-9]{2} [0-9]{2}"
-              onInvalid={(event) => {
-                // Native constraints run before submit listeners, including analytics.
-                event.preventDefault();
-                setError("Перевірте номер телефону: вкажіть повний номер.");
-                event.currentTarget.focus();
-              }}
-              placeholder="(___) ___-__-__" title="Введіть 10 цифр українського номера, починаючи з 0" required /></span></label>
-          </div>
-          {!isDoctorBooking && !studies && imagingCategory && <>
-            <BookingStudySelect id="quick-service" label="Послуга" value={service} options={studyOptions}
-              ultrasoundItems={imagingCategory === "ultrasound" ? studyItems : undefined}
-              helpValue={imagingLabel} loading={studyOptionsLoading} disabled={submitting} onChange={value => { setService(value); setRequestedPriceItemId(undefined); }} />
-            {selectedStudyPrice && <p className="quick-booking__hint" role="status">Орієнтовна вартість: <strong>{selectedStudyPrice.amount.toLocaleString("uk-UA")} ₴</strong></p>}
-            {studyOptionsError && <div role="status">
-              <p className="quick-booking__service-detail">Не вдалося завантажити інші дослідження. Обрана послуга збережена.</p>
-              <button type="button" className="outline-button" onClick={() => { setStudyOptionsLoading(true); setStudyOptionsError(false); setStudyOptionsAttempt((value) => value + 1); }}>Спробувати ще раз</button>
+      <form onSubmit={preventNativeBookingSubmit} aria-busy={submitting} onInvalidCapture={event => {
+        // reportValidity checks every field. Avoid a second popup obscuring the first error.
+        if (!window.matchMedia("(max-width: 760px)").matches) return;
+        const first = event.currentTarget.querySelector("input:invalid, select:invalid, textarea:invalid");
+        if (first && first !== event.target) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}>
+        <div className="quick-booking__body">
+          <p id="quick-booking-description">
+            <span className="quick-booking__desktop">{isHomeVisit ? "Виїзд доступний у Рівному та передмісті до 20 км. Адміністратор уточнить аналізи, адресу та зручний час." : isLabInquiry ? "Залиште контакти — адміністратор допоможе уточнити аналізи, вартість і підготовку. Забір у центрі — без попереднього запису, у порядку живої черги." : "Залиште контакти — адміністратор погодить з вами час візиту."}</span>
+            <span className="quick-booking__mobile">{isLabInquiry
+              ? `${callback}, щоб уточнити аналізи. Забір у центрі — у порядку живої черги.`
+              : isHomeVisit ? `${callback}, щоб узгодити виїзд у Рівному або в межах 20 км від міста.`
+              : `${callback}, щоб узгодити час візиту.`}</span>
+          </p>
+          <fieldset disabled={submitting}>
+            {isScreening ? <>
+              <div className="quick-booking__selection"><span>Послуга</span><strong>{screeningServiceName}</strong></div>
+              <div className="quick-booking__selection" aria-live="polite" aria-busy={doctorLookupStatus === "loading"}>
+                <span>Обраний лікар</span>
+                {screeningDoctorReady ? <strong>{doctor}</strong> : doctorLookupStatus === "loading" ? <strong>Завантажуємо дані лікаря…</strong> : <>
+                  <p role="alert">Не вдалося підтвердити вибір лікаря.</p>
+                  <button className="outline-button" type="button" onClick={() => { setDoctorLookupStatus("loading"); setError(""); setDoctorLookupAttempt(value => value + 1); }}>Спробувати ще раз</button>
+                  <Link href="/services/screening-40#screening-doctors" onClick={onClose}>Обрати іншого лікаря</Link>
+                </>}
+              </div>
+            </> : (doctor || studies) && <div className="quick-booking__selection">
+              <span>{doctor ? "Обраний лікар" : "Обрані дослідження"}</span>
+              {studyNames.length > 1 && !doctor ? <>
+                <strong className="quick-booking__desktop">{studyNames.join(", ")}</strong>
+                <details className="quick-booking__mobile quick-booking__studies">
+                  <summary>Переглянути перелік ({studyNames.length})</summary>
+                  <ul>{studyNames.map((name, index) => <li key={index}>{name}</li>)}</ul>
+                </details>
+              </> : <strong>{doctor || studies}</strong>}
+              {total && Number.isFinite(Number(total)) && <span>Орієнтовно {Number(total).toLocaleString("uk-UA")} ₴</span>}
             </div>}
-          </>}
-          {!isScreening && !isDoctorBooking && !studies && !imagingCategory && <label htmlFor="quick-service"><span id="quick-service-label">Послуга</span><select id="quick-service" aria-labelledby="quick-service-label" value={service} required onChange={(event) => setService(event.target.value)}>
-            <option value={helpService}>{helpService}</option>
-            {!services.includes(service) && !consultationServices.includes(service) && service !== helpService && <option value={service}>{service}</option>}
-            <optgroup label="Послуги центру">{services.map((item) => <option key={item}>{item}</option>)}</optgroup>
-            <optgroup label="Консультації за напрямами">{consultationServices.map((item) => <option key={item}>{item}</option>)}</optgroup>
-          </select>
-          </label>}
-          {isScreening ? <div className="quick-booking__selection"><span>Місце проведення</span><strong>{screeningAddress}</strong></div> : isHomeVisit ? <label htmlFor="quick-address">Адреса виїзду
-            <input id="quick-address" name="address" autoComplete="street-address" minLength={5} maxLength={200} placeholder="Населений пункт, вулиця, будинок, квартира" required />
-          </label> : <label htmlFor="quick-location"><span id="quick-location-label">Відділення</span><select id="quick-location" aria-labelledby="quick-location-label" aria-busy={branchLoading} disabled={branchLoading} value={selectedLocation?.id || ""} onChange={(event) => setLocationId(event.target.value)}>
-            {!canAutoSelect && <option value="">{branchLoading ? "Завантажуємо відділення…" : locationStatus || (isDoctorBooking && doctorLookupStatus === "unavailable") || !availableLocations.length || (category === null && service !== helpService) ? "Адміністратор допоможе обрати" : "Допоможіть обрати"}</option>}
-            {availableLocations.map((location) => <option key={location.id} value={location.id}>{location.label}</option>)}
-          </select>
-          </label>}
-          {!isScreening && <details className="quick-booking__comment"><summary>Додати коментар <span>необов’язково</span></summary><label>Ваш коментар<textarea name="comment" maxLength={700} rows={3} placeholder="Наприклад, коли вам зручно зателефонувати" /></label></details>}
-          <label className="quick-booking__consent"><input type="checkbox" name="consent" required /><span>{isScreening ? "Погоджуюся на обробку контактних даних для зворотного зв’язку щодо програми «Скринінг здоров’я 40+»." : isLabInquiry ? "Погоджуюся на обробку контактних даних для зворотного зв’язку щодо лабораторних досліджень." : "Погоджуюся на обробку контактних даних для організації запису."}</span></label>
-          <label className="booking-honeypot" aria-hidden="true">Ваш сайт<input name="website" tabIndex={-1} autoComplete="off" /></label>
-          <TurnstileField key={captchaAttempt} onToken={setToken} />
-          <BookingHoursNotice value={currentHours} />
+            <div className="quick-booking__fields">
+              <label htmlFor="quick-name">{isScreening ? "Прізвище, ім’я та по батькові" : "Ваше ім’я"}<input id="quick-name" name="name" autoComplete="name" minLength={2} maxLength={100} placeholder={isScreening ? "П.І.Б." : "Ім’я"} required /></label>
+              <label htmlFor="quick-phone">Номер телефону<span className="quick-booking__phone"><span aria-hidden="true">+38</span><input id="quick-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel-national" value={phone}
+                aria-invalid={error === phoneError || undefined}
+                onChange={event => {
+                  setPhone(formatBookingPhone(event.target.value));
+                  if (error === phoneError) setError("");
+                }}
+                pattern="(?!000 000 00 00)0[0-9]{2} [0-9]{3} [0-9]{2} [0-9]{2}"
+                onInvalid={(event) => {
+                  // Native constraints run before submit listeners, including analytics.
+                  event.preventDefault();
+                  setError(phoneError);
+                  event.currentTarget.focus();
+                }}
+                placeholder="(___) ___-__-__" title="Введіть 10 цифр українського номера, починаючи з 0" required /></span></label>
+            </div>
+            {!isScreening && !detailsRequired && (
+              <div className="quick-booking__mobile quick-booking__summary" data-priced={!editingDetails && Boolean(selectedStudyPrice && selectedLocation)}>
+                {!editingDetails && <>
+                  {hasService && <strong>{service}</strong>}
+                  {selectedStudyPrice && <span className="quick-booking__price">Орієнтовно {selectedStudyPrice.amount.toLocaleString("uk-UA")} ₴</span>}
+                  {!isHomeVisit && (selectedLocation || branchLoading || locationStatus || !canEditLocation) &&
+                    <span>{branchLoading ? "Завантажуємо відділення…" : selectedLocation?.fullAddress || locationStatus || "Відділення уточнить адміністратор"}</span>}
+                </>}
+                {(canEditService || canEditLocation) && <button type="button" aria-expanded={editingDetails} aria-controls="quick-options" onClick={() => setEditingDetails(value => !value)}>
+                  {detailsLabel}
+                </button>}
+              </div>
+            )}
+            <div id="quick-options" className="quick-booking__options" data-collapsed={!editingDetails && !detailsRequired}>
+              {!isDoctorBooking && !studies && imagingCategory && <>
+                <BookingStudySelect id="quick-service" label="Послуга" value={service} options={studyOptions}
+                  ultrasoundItems={imagingCategory === "ultrasound" ? studyItems : undefined}
+                  helpValue={imagingLabel} loading={studyOptionsLoading} disabled={submitting} onChange={value => { setService(value); setRequestedPriceItemId(undefined); }} />
+                {selectedStudyPrice && <p className="quick-booking__hint" role="status">Орієнтовна вартість: <strong>{selectedStudyPrice.amount.toLocaleString("uk-UA")} ₴</strong></p>}
+                {studyOptionsError && <div role="status">
+                  <p className="quick-booking__service-detail">Не вдалося завантажити інші дослідження. Обрана послуга збережена.</p>
+                  <button type="button" className="outline-button" onClick={() => { setStudyOptionsLoading(true); setStudyOptionsError(false); setStudyOptionsAttempt((value) => value + 1); }}>Спробувати ще раз</button>
+                </div>}
+              </>}
+              {!isScreening && !isDoctorBooking && !studies && !imagingCategory && <label htmlFor="quick-service"><span id="quick-service-label">Послуга</span><select id="quick-service" aria-labelledby="quick-service-label" value={service} required onChange={(event) => setService(event.target.value)}>
+                <option value={helpService}>{helpService}</option>
+                {!services.includes(service) && !consultationServices.includes(service) && service !== helpService && <option value={service}>{service}</option>}
+                <optgroup label="Послуги центру">{services.map((item) => <option key={item}>{item}</option>)}</optgroup>
+                <optgroup label="Консультації за напрямами">{consultationServices.map((item) => <option key={item}>{item}</option>)}</optgroup>
+              </select>
+              </label>}
+              {!isScreening && !isHomeVisit && <label htmlFor="quick-location"><span id="quick-location-label">Відділення</span><select id="quick-location" aria-labelledby="quick-location-label" aria-busy={branchLoading} disabled={branchLoading} value={selectedLocation?.id || ""} onChange={(event) => setLocationId(event.target.value)}>
+                {!canAutoSelect && <option value="">{branchLoading ? "Завантажуємо відділення…" : locationStatus || (isDoctorBooking && doctorLookupStatus === "unavailable") || !availableLocations.length || (category === null && service !== helpService) ? "Адміністратор допоможе обрати" : "Допоможіть обрати"}</option>}
+                {availableLocations.map((location) => <option key={location.id} value={location.id}>{location.label}</option>)}
+              </select>
+              </label>}
+            </div>
+            {isScreening ? <div className="quick-booking__selection"><span>Місце проведення</span><strong>{screeningAddress}</strong></div> : isHomeVisit && <label htmlFor="quick-address">Адреса виїзду
+              <input id="quick-address" name="address" autoComplete="street-address" minLength={5} maxLength={200} placeholder="Населений пункт, вулиця, будинок, квартира" required />
+            </label>}
+            {!isScreening && <details className="quick-booking__comment" onToggle={({ currentTarget }) => {
+              if (currentTarget.open && window.matchMedia("(max-width: 760px)").matches) {
+                currentTarget.scrollIntoView({ block: "nearest" });
+              }
+            }}>
+              <summary>Додати коментар <span>необов’язково</span></summary>
+              <label>Ваш коментар<textarea name="comment" maxLength={700} rows={3} placeholder="Наприклад, коли вам зручно зателефонувати" /></label>
+            </details>}
+            <label className="quick-booking__consent"><input type="checkbox" name="consent" required /><span>{isScreening ? "Погоджуюся на обробку контактних даних для зворотного зв’язку щодо програми «Скринінг здоров’я 40+»." : isLabInquiry ? "Погоджуюся на обробку контактних даних для зворотного зв’язку щодо лабораторних досліджень." : "Погоджуюся на обробку контактних даних для організації запису."}</span></label>
+            <label className="booking-honeypot" aria-hidden="true">Ваш сайт<input name="website" tabIndex={-1} autoComplete="off" /></label>
+            <TurnstileField key={captchaAttempt} onToken={setToken} />
+            <BookingHoursNotice value={currentHours} />
+          </fieldset>
+        </div>
+        <div className="quick-booking__actions">
           {error && <p className="booking-submit-error" role="alert">{error} Також можна <a href={sitePhoneHref(settings.phone)}>зателефонувати</a>.</p>}
           <button className="book-button" type="submit" onClick={(event) => submitBookingFromClick(event, submit)} disabled={submitting || (isScreening && !screeningDoctorReady) || (!isHomeVisit && Boolean(locationId) && locationsLoading)}>{submitting ? "Надсилаємо…" : isLabInquiry ? "Надіслати запит" : "Надіслати заявку"}<span aria-hidden="true">→</span></button>
-        </fieldset>
+        </div>
       </form>
     </>}
       </section>
