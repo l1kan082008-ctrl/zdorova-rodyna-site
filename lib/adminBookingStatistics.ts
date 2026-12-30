@@ -74,7 +74,7 @@ function normalize(value: string) {
 }
 
 function studyName(value: string) {
-  return normalize(value.replace(/\s+[—–-]\s*(?:CITO|СІТО|ЦІТО)$/iu, ""));
+  return normalize(value.replace(/\s+[—–-]\s*(?:CITO|СІТО|ЦІТО)$/iu, "")).replace(/[’‘ʼ`]/gu, "'");
 }
 
 function explicitServiceCategory(value: string): BookingCategory | undefined {

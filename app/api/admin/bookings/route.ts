@@ -9,6 +9,7 @@ import {
 import { readBoundedJson, RequestBodyError } from "@/lib/requestBody";
 import { AdminBookingEditError, parseAdminBookingEdit } from "@/lib/adminBookingEdit";
 import { listManagedPriceItems } from "../../prices/priceStore";
+import { proofreadPriceItem } from "../../../prices/nameCorrections";
 import { AdminBookingQueryError, parseAdminBookingQuery } from "@/lib/adminBookingStatistics";
 
 const privateHeaders = { "Cache-Control": "private, no-store" };
@@ -22,12 +23,18 @@ const statuses = new Set<BookingStatus>([
   "cancelled",
 ]);
 
+async function bookingCategoryCatalog() {
+  // Match the public calculator's wording while keeping original names as
+  // aliases and inactive studies available for historical bookings.
+  return (await listManagedPriceItems()).map(proofreadPriceItem);
+}
+
 export async function GET(request: Request) {
   if (!(await isAuthorizedAdmin(request))) return unauthorizedAdminResponse();
 
   try {
     const query = parseAdminBookingQuery(new URL(request.url).searchParams);
-    const catalog = await listManagedPriceItems();
+    const catalog = await bookingCategoryCatalog();
     return Response.json(await listAdminBookings(query, catalog), { headers: privateHeaders });
   } catch (error) {
     const message =
@@ -79,7 +86,7 @@ export async function PATCH(request: Request) {
         return errorResponse("Некоректні дані заявки", 400);
       }
       const { category } = parseAdminBookingEdit(payload.edit);
-      const result = await updateBookingCategory(id, payload.revision, category, await listManagedPriceItems());
+      const result = await updateBookingCategory(id, payload.revision, category, await bookingCategoryCatalog());
       if (result === "missing") return errorResponse("Заявку не знайдено", 404);
       if (result === "conflict") return errorResponse("Заявку вже змінили. Оновіть список і перевірте її дані.", 409);
     } else {

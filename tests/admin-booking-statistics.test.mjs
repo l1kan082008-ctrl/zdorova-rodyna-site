@@ -16,6 +16,7 @@ function load(path, overrides = {}) {
   new Function("require", "module", "exports", outputText)((name) => {
     for (const [suffix, value] of Object.entries(overrides)) if (name.endsWith(suffix)) return value;
     if (name.endsWith("bookingDetails")) return load("../lib/bookingDetails.ts");
+    if (name.endsWith("nameCorrections")) return load("../app/prices/nameCorrections.ts");
     if (name.endsWith("adminBookingEdit")) return bookingEditModule ??= load("../lib/adminBookingEdit.ts");
     if (name.endsWith("requestBody")) return load("../lib/requestBody.ts");
     if (name.endsWith("bookingReference")) return { generateBookingReference };
@@ -99,6 +100,25 @@ test("selected studies replace package summaries, count once and keep mixed requ
   assert.equal(result.stats.total, 2);
   assert.equal(result.stats.categories.reduce((sum, item) => sum + item.count, 0), 2);
   assert.equal(result.stats.categories.find(({ id }) => id === "laboratory").count, 1);
+});
+
+test("calculator studies match Ukrainian apostrophes without changing mixed or manually assigned categories", () => {
+  const panel = "Респіраторна панель №1";
+  const profile = "Респіраторний профіль домашній (кліщ пір'яний)";
+  const items = [panel, profile].map(name => ({ name, category: "allergy" }));
+  const saved = studies => booking({ service: "Лабораторні дослідження", comment: formatBookingComment({
+    locationComment: "", studies, total: "2700", comment: "",
+  }) });
+  for (const apostrophe of ["'", "’", "ʼ", "‘", "`"]) {
+    const name = profile.replace("'", apostrophe);
+    const record = saved([panel, name]);
+    const result = selectAdminBookings([record], query("category=laboratory"), items);
+    assert.equal(result.total, 1, name);
+    assert.equal(result.bookings[0].comment, record.comment);
+    assert.equal(selectAdminBookings([record], query("category=other"), items).total, 0);
+    assert.equal(getBookingCategory({ ...record, categoryOverride: "ct" }, items), "ct");
+    assert.equal(getBookingCategory(saved([name, "МРТ головного мозку"]), items), "other");
+  }
 });
 
 test("conflicting catalogue aliases and unknown studies never borrow an arbitrary category", () => {
@@ -317,14 +337,14 @@ test("PATCH authenticates unanswered calls, rejects unknown statuses and preserv
   assert.equal((await patch("no_answer", "missing")).status, 404);
 });
 
-async function editFixture(context, values = {}) {
+async function editFixture(context, values = {}, prices = catalog) {
   const { sqlite, store } = isolatedStore();
   context.after(() => sqlite.close());
   const { id } = await store.createBooking({
     patientName: "Тестова заявка", phone: "+380000000001", source: "callback",
     service: "Зворотний дзвінок", doctor: "", comment: "  Після 15:00\r\n\r\nУ робочі дні. ", consentVersion: "test", ...values,
   });
-  const read = async () => (await store.listAdminBookings(query(), catalog)).bookings[0];
+  const read = async () => (await store.listAdminBookings(query(), prices)).bookings[0];
   let authorized = true;
   const route = load("../app/api/admin/bookings/route.ts", {
     adminAuth: {
@@ -332,13 +352,31 @@ async function editFixture(context, values = {}) {
       unauthorizedAdminResponse: () => new Response(null, { status: 401 }),
     },
     bookingStore: store,
-    priceStore: { listManagedPriceItems: async () => catalog },
+    priceStore: { listManagedPriceItems: async () => prices },
   });
   const patch = (body) => route.PATCH(new Request("https://example.invalid/api/admin/bookings", {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ...body }),
   }));
-  return { id, store, read, patch, signOut: () => { authorized = false; } };
+  return { id, store, read, patch, route, signOut: () => { authorized = false; } };
 }
+
+test("admin filters and category edits recognize public, original and alias names of archived studies", async t => {
+  const original = "Группа крові та резус фактор";
+  const prices = [{ name: original, category: "general", aliases: ["ABO Rh"], isActive: false }];
+  const comment = formatBookingComment({
+    locationComment: "", studies: ["Група крові та резус-фактор — CITO", original, "ABO Rh"], total: "600", comment: "",
+  });
+  const { route, patch, read } = await editFixture(t, { source: "contacts", service: "Лабораторні дослідження", comment }, prices);
+  const get = async category => (await route.GET(new Request("https://example.invalid/api/admin/bookings?category=" + category))).json();
+  const labs = await get("laboratory");
+  assert.equal(labs.total, 1);
+  assert.equal(labs.bookings[0].comment, comment);
+  assert.equal(labs.stats.categories.find(row => row.id === "laboratory").count, 1);
+  assert.equal((await get("other")).total, 0);
+  const before = await read();
+  assert.equal((await patch({ revision: before.editRevision, edit: { category: "laboratory" } })).status, 200);
+  assert.deepEqual(await read(), before, "saving the detected category must not write a manual override");
+});
 
 test("reclassifying a callback preserves contact details, the original note and independent status updates", async (t) => {
   const { store, read, patch } = await editFixture(t);
