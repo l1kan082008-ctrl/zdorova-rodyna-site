@@ -1,4 +1,6 @@
 "use client";
+import { CalculatorSelectionIcon } from "../components/CalculatorSelectionIcon";
+import { BookingDialog, type CalculatorBookingDraft, type CalculatorOrder } from "../components/BookingLauncher";
 import { CloseIcon } from "../components/CloseIcon";
 import { ImagingZonePicker } from "../components/ImagingZonePicker";
 import { getImagingPriceZones } from "@/lib/imagingPriceZones";
@@ -6,7 +8,7 @@ import { compareJointNames, getUltrasoundZones, inUltrasoundZone } from "@/lib/u
 import { deduplicatePriceSearch } from "./deduplicateSearch";
 import { ANALYSIS_CATEGORIES } from "./analysisCategories";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   catalogItems,
@@ -14,14 +16,17 @@ import {
 } from "./priceData";
 import { PriceCategoryIcon } from "./PriceCategoryIcon";
 import {
-  announcePriceCalculatorSelection,
+  addPriceCalculatorSelection,
+  clearPriceCalculatorSelection,
+  matchesCalculatorSelection,
   PRICE_CALCULATOR_CHANGED_EVENT,
   PRICE_CALCULATOR_CITO_STORAGE_KEY,
   PRICE_CALCULATOR_OPEN_EVENT,
   PRICE_CALCULATOR_STORAGE_KEY,
   readPriceCalculatorCitoSelection,
   readPriceCalculatorSelection,
-  writePriceCalculatorCitoSelection,
+  removePriceCalculatorSelection,
+  savePriceCalculatorSelection,
 } from "./calculatorSelection";
 import {
   normalizeMedicalSearch,
@@ -120,7 +125,7 @@ const formatServiceCount = (count: number) => {
     return `${count} послуг`;
   }
 
-  if (lastDigit === 1) return `${count} послуга`;
+  if (lastDigit === 1) return `${count} послугу`;
   if (lastDigit >= 2 && lastDigit <= 4) return `${count} послуги`;
   return `${count} послуг`;
 };
@@ -140,6 +145,53 @@ const formatRemainingStudies = (count: number) => {
 
 const getTurnaround = (item: PriceItem) =>
   item.turnaround?.trim() || "Уточнюйте";
+
+// Keep the next category in place even when hundreds of rows above it disappear.
+function anchorClosingList(button: HTMLButtonElement) {
+  const panel = document.getElementById(button.getAttribute("aria-controls")!);
+  if (!panel || !panel.offsetHeight) return;
+
+  const top = button.getBoundingClientRect().top;
+  const observer = new ResizeObserver(() => {
+    if (!button.isConnected || button.getAttribute("aria-expanded") !== "false") {
+      observer.disconnect();
+      return;
+    }
+    const shift = button.getBoundingClientRect().top - top;
+    if (Math.abs(shift) >= 1) window.scrollBy({ top: shift, behavior: "instant" });
+    if (!panel.offsetHeight) observer.disconnect();
+  });
+  observer.observe(panel);
+}
+
+// Keep the extra studies mounted only while the list is open or sliding shut.
+function ExtraPriceRows({ id, expanded, items, previewCount, renderRow }: {
+  id: string;
+  expanded: boolean;
+  items: PriceItem[];
+  previewCount: number;
+  renderRow: (item: PriceItem) => ReactNode;
+}) {
+  const [shownItems, setShownItems] = useState<PriceItem[] | null>(null);
+  if (expanded && shownItems !== items) setShownItems(items);
+
+  return (
+    <div
+      id={id}
+      className="price-disclosure"
+      inert={!expanded}
+      onTransitionEnd={(event) => {
+        if (!expanded && event.target === event.currentTarget && event.propertyName === "grid-template-rows") {
+          setShownItems(null);
+        }
+      }}
+    >
+      <div className="medical-price-group-rows">
+        {shownItems?.slice(previewCount).map(renderRow)}
+      </div>
+    </div>
+  );
+}
 
 export function PriceCatalog({
   initialItems = catalogItems,
@@ -168,6 +220,11 @@ export function PriceCatalog({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [citoSelectedIds, setCitoSelectedIds] = useState<string[]>([]);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [checkout, setCheckout] = useState<CalculatorOrder | null>(null);
+  const [bookingDraft, setBookingDraft] = useState<CalculatorBookingDraft | null>(null);
+  const bookingPending = useRef(false);
+  const checkoutButton = useRef<HTMLButtonElement>(null);
+  const returningToCart = useRef(false);
   const openedInitially = useRef(false);
   const [calculatorExporting, setCalculatorExporting] = useState<
     "pdf" | "share" | null
@@ -181,6 +238,7 @@ export function PriceCatalog({
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
   const [selectionHydrated, setSelectionHydrated] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const calculatorDialogRef = useRef<HTMLDivElement>(null);
   const calculatorCloseRef = useRef<HTMLButtonElement>(null);
   const [collapsedCategories, setCollapsedCategories] = useState<
@@ -190,12 +248,26 @@ export function PriceCatalog({
     Set<PriceItem["category"]>
   >(() => new Set());
 
+  const closeCalculator = () => {
+    if (bookingPending.current) return;
+    setCalculatorOpen(false);
+    setCheckout(null);
+    setBookingDraft(null);
+  };
+
   useModalDialog({
     open: calculatorOpen,
     dialogRef: calculatorDialogRef,
-    onClose: () => setCalculatorOpen(false),
+    onClose: closeCalculator,
     initialFocusRef: calculatorCloseRef,
   });
+
+  useEffect(() => {
+    if (!checkout && returningToCart.current) {
+      returningToCart.current = false;
+      checkoutButton.current?.focus();
+    }
+  }, [checkout]);
 
   const isUltrasound = activeCategory === "ultrasound-group";
   const isTomography = activeCategory === "ct" || activeCategory === "mri";
@@ -420,6 +492,7 @@ export function PriceCatalog({
       selectedItems.map((item) => {
         const cito = citoSelectedIds.includes(item.id) && item.citoAvailable;
         return {
+          id: item.id,
           name: item.name,
           categoryLabel: item.categoryLabel,
           turnaround: getTurnaround(item),
@@ -429,20 +502,21 @@ export function PriceCatalog({
       }),
     [citoSelectedIds, selectedItems],
   );
-  const checkoutHref = `/contacts?services=${encodeURIComponent(
-    [
-      ...selectedItems.map((item) =>
-        citoSelectedIds.includes(item.id) && item.citoAvailable
-          ? `${item.name} — CITO`
-          : item.name,
-      ),
-      ...(citoSelectedCount > 0
-        ? [
-            `Доплата CITO (${citoSelectedCount} досл., до 2 годин) — ${formatPrice(citoSurchargeTotal)}`,
-          ]
-        : []),
-    ].join(" | "),
-  )}&total=${total}${isLaboratoryInquiry ? "&bookingIntent=lab-inquiry" : ""}#booking`;
+  const startCheckout = () => {
+    if (!calculatorExportItems.length) return;
+    const studies = calculatorExportItems.map(item => item.cito ? `${item.name} — CITO` : item.name);
+    if (citoSelectedCount > 0) {
+      studies.push(`Доплата CITO (${citoSelectedCount} досл., до 2 годин) — ${formatPrice(citoSurchargeTotal)}`);
+    }
+    // The successful submission clears the live selection while the receipt is still visible.
+    setCheckout({
+      items: calculatorExportItems,
+      total,
+      citoSurcharge: citoSurchargeTotal,
+      laboratoryOnly: isLaboratoryInquiry,
+      studies: studies.join(" | "),
+    });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -476,113 +550,42 @@ export function PriceCatalog({
     };
   }, [calculatorExportItems, total]);
 
+  // Read both parts together. Replaying storage events as writes can undo a
+  // more recent edit from the other tab, especially when CITO changes too.
   useEffect(() => {
-    const availableIds = new Set(initialItems.map((item) => item.id));
+    const available = new Map(initialItems.filter(item => item.isActive !== false).map(item => [item.id, item]));
+    const sync = (hydrating = false) => {
+      const stored = readPriceCalculatorSelection();
+      const urgent = readPriceCalculatorCitoSelection();
+      const ids = stored.filter(id => available.has(id));
+      const cito = urgent.filter(id => ids.includes(id) && available.get(id)?.citoAvailable);
+      setSelectedIds(ids);
+      setCitoSelectedIds(cito);
+      if (!ids.length && !checkout) {
+        setCalculatorOpen(false);
+        setBookingDraft(null);
+      }
+      if (hydrating && (ids.length !== stored.length || cito.length !== urgent.length)) {
+        savePriceCalculatorSelection(ids, cito);
+      }
+    };
+    const onChange = () => sync();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === PRICE_CALCULATOR_STORAGE_KEY ||
+          event.key === PRICE_CALCULATOR_CITO_STORAGE_KEY) sync();
+    };
     const timer = window.setTimeout(() => {
-      try {
-        const storedIds = readPriceCalculatorSelection();
-
-        if (Array.isArray(storedIds)) {
-          setSelectedIds(
-            storedIds.filter(
-              (id): id is string =>
-                typeof id === "string" && availableIds.has(id),
-            ),
-          );
-        }
-        const eligibleCitoIds = new Set(
-          initialItems
-            .filter((item) => item.citoAvailable)
-            .map((item) => item.id),
-        );
-        setCitoSelectedIds(
-          readPriceCalculatorCitoSelection().filter(
-            (id) => availableIds.has(id) && eligibleCitoIds.has(id),
-          ),
-        );
-      } catch {
-        window.localStorage.removeItem(PRICE_CALCULATOR_STORAGE_KEY);
-      } finally {
-        setSelectionHydrated(true);
-      }
+      sync(true);
+      setSelectionHydrated(true);
     }, 0);
-
-    return () => window.clearTimeout(timer);
-  }, [initialItems]);
-
-  useEffect(() => {
-    const sync = (event: Event) => {
-      const ids = (event as CustomEvent<string[]>).detail;
-      if (!Array.isArray(ids)) return;
-      setSelectedIds(current => current.length === ids.length && current.every((id, index) => id === ids[index]) ? current : ids);
-      const citoIds = readPriceCalculatorCitoSelection();
-      setCitoSelectedIds(current => current.length === citoIds.length && current.every((id, index) => id === citoIds[index]) ? current : citoIds);
+    window.addEventListener(PRICE_CALCULATOR_CHANGED_EVENT, onChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(PRICE_CALCULATOR_CHANGED_EVENT, onChange);
+      window.removeEventListener("storage", onStorage);
     };
-    window.addEventListener(PRICE_CALCULATOR_CHANGED_EVENT, sync);
-    return () => window.removeEventListener(PRICE_CALCULATOR_CHANGED_EVENT, sync);
-  }, []);
-
-  useEffect(() => {
-    if (!selectionHydrated) return;
-    const selectedSet = new Set(selectedIds);
-    const eligibleSet = new Set(
-      initialItems
-        .filter((item) => item.citoAvailable)
-        .map((item) => item.id),
-    );
-    const nextIds = citoSelectedIds.filter(
-      (id) => selectedSet.has(id) && eligibleSet.has(id),
-    );
-    // Listeners read CITO from storage, so publish only after both sets are saved.
-    writePriceCalculatorCitoSelection(nextIds);
-    window.localStorage.setItem(
-      PRICE_CALCULATOR_STORAGE_KEY,
-      JSON.stringify(selectedIds),
-    );
-    if (nextIds.length !== citoSelectedIds.length) {
-      setCitoSelectedIds(nextIds);
-    }
-    announcePriceCalculatorSelection(selectedIds);
-  }, [citoSelectedIds, initialItems, selectedIds, selectionHydrated]);
-
-  useEffect(() => {
-    const syncSelection = (event: StorageEvent) => {
-      if (
-        event.key !== PRICE_CALCULATOR_STORAGE_KEY &&
-        event.key !== PRICE_CALCULATOR_CITO_STORAGE_KEY
-      ) {
-        return;
-      }
-
-      if (event.key === PRICE_CALCULATOR_CITO_STORAGE_KEY) {
-        setCitoSelectedIds(readPriceCalculatorCitoSelection());
-        return;
-      }
-
-      if (event.newValue === null) {
-        setSelectedIds([]);
-        return;
-      }
-
-      try {
-        const nextIds = JSON.parse(event.newValue) as unknown;
-        if (Array.isArray(nextIds)) {
-          const availableIds = new Set(initialItems.map((item) => item.id));
-          setSelectedIds(
-            nextIds.filter(
-              (id): id is string =>
-                typeof id === "string" && availableIds.has(id),
-            ),
-          );
-        }
-      } catch {
-        // Ignore malformed values from another tab.
-      }
-    };
-
-    window.addEventListener("storage", syncSelection);
-    return () => window.removeEventListener("storage", syncSelection);
-  }, [initialItems]);
+  }, [initialItems, checkout]);
 
   useEffect(() => {
     const openCalculator = () => {
@@ -624,67 +627,83 @@ export function PriceCatalog({
       window.removeEventListener(PRICE_CALCULATOR_OPEN_EVENT, openCalculator);
   }, [selectedIds.length, selectionHydrated, initiallyOpen]);
 
-  useEffect(() => {
-    if (!calculatorOpen) return;
-
-    const body = document.body;
-    const root = document.documentElement;
-    const scrollY = window.scrollY;
-    const previousBodyStyles = {
-      position: body.style.position,
-      top: body.style.top,
-      width: body.style.width,
-      overflow: body.style.overflow,
-    };
-    const previousRootOverflow = root.style.overflow;
-
-    body.classList.add("calculator-is-open");
-    // Keep the mobile page in the document so Safari can extend its blurred content.
-    if (!window.matchMedia("(max-width: 1080px)").matches) {
-      body.style.position = "fixed";
-      body.style.top = `-${scrollY}px`;
-      body.style.width = "100%";
-    }
-    body.style.overflow = "hidden";
-    root.style.overflow = "hidden";
-
-    return () => {
-      body.classList.remove("calculator-is-open");
-      body.style.position = previousBodyStyles.position;
-      body.style.top = previousBodyStyles.top;
-      body.style.width = previousBodyStyles.width;
-      body.style.overflow = previousBodyStyles.overflow;
-      root.style.overflow = previousRootOverflow;
-      window.scrollTo({ top: scrollY, behavior: "instant" });
-    };
-  }, [calculatorOpen]);
-
   const toggleItem = (id: string) => {
-    setSelectedIds((current) => {
-      if (current.includes(id)) {
-        setCitoSelectedIds((citoIds) =>
-          citoIds.filter((selectedId) => selectedId !== id),
-        );
-        return current.filter((selectedId) => selectedId !== id);
-      }
-      return [...current, id];
-    });
+    if (selectedIds.includes(id)) removePriceCalculatorSelection(id);
+    else addPriceCalculatorSelection(id);
   };
 
   const setCitoForItem = (id: string, enabled: boolean) => {
+    const ids = new Set(readPriceCalculatorSelection());
+    const urgent = new Set(readPriceCalculatorCitoSelection());
     if (enabled) {
-      setSelectedIds((current) =>
-        current.includes(id) ? current : [...current, id],
-      );
+      ids.add(id);
+      urgent.add(id);
+    } else {
+      urgent.delete(id);
     }
+    savePriceCalculatorSelection([...ids], [...urgent]);
+  };
 
-    setCitoSelectedIds((current) => {
-      if (enabled) {
-        return current.includes(id) ? current : [...current, id];
-      }
+  const renderRow = (item: PriceItem) => {
+    const isSelected = selectedIds.includes(item.id);
+    const citoSelected = citoSelectedIds.includes(item.id);
 
-      return current.filter((selectedId) => selectedId !== id);
-    });
+    return (
+      <article
+        className={`medical-price-row${item.citoAvailable ? " has-cito" : ""}`}
+        key={item.id}
+      >
+        <div className="medical-price-service">
+          <span className="mobile-price-label">Послуга</span>
+          <strong>{medicalHighlightParts(item.name, query).map((part, index) =>
+            part.matched ? <mark key={index}>{part.text}</mark> : part.text,
+          )}</strong>
+        </div>
+        <div className={`medical-price-duration${!item.turnaround?.trim() ? " is-unspecified" : ""}`}>
+          <strong>{getTurnaround(item)}</strong>
+        </div>
+        <div
+          className={`medical-price-cito${item.citoAvailable ? "" : " is-empty"}`}
+        >
+          {item.citoAvailable ? (
+            <div className={`cito-control price-cito-control${citoSelected ? " is-active" : ""}`}>
+              <button
+                className="cito-switch"
+                type="button"
+                role="switch"
+                aria-checked={citoSelected}
+                aria-label={`CITO для ${item.name}, термінове виконання до 2 годин`}
+                onClick={() =>
+                  setCitoForItem(item.id, !citoSelected)
+                }
+              >
+                <span aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+        </div>
+        <div className="medical-price-value">
+          <span className="mobile-price-label">Вартість</span>
+          <strong>
+            {formatPrice(item.amount)}
+          </strong>
+        </div>
+        <button
+          className={`price-row-action${isSelected ? " is-selected" : ""}`}
+          type="button"
+          aria-pressed={isSelected}
+          aria-label={
+            isSelected
+              ? `Видалити ${item.name} з калькулятора`
+              : `Додати ${item.name} до калькулятора`
+          }
+          onClick={() => toggleItem(item.id)}
+        >
+          <span>{isSelected ? "Додано" : "Додати"}</span>
+          <CalculatorSelectionIcon />
+        </button>
+      </article>
+    );
   };
 
   const toggleCategory = (category: PriceItem["category"]) => {
@@ -701,7 +720,17 @@ export function PriceCatalog({
     });
   };
 
+  // Only reposition a scrolled list. Leave initial links and the page introduction alone.
+  const revealResults = () => {
+    const input = searchInputRef.current;
+    const results = resultsRef.current;
+    if (input && results && results.getBoundingClientRect().top < input.getBoundingClientRect().bottom) {
+      results.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  };
+
   const updateSearch = (value: string) => {
+    revealResults();
     setQuery(value);
     if (!imagingCategory) setActiveCategory("all");
     setCollapsedCategories(new Set());
@@ -713,6 +742,15 @@ export function PriceCatalog({
   const clearSearch = () => {
     updateSearch("");
     window.requestAnimationFrame(() => searchInputRef.current?.focus());
+  };
+
+  const toggleCitoFilter = () => {
+    revealResults();
+    setCitoRequested(!citoOnly);
+    setExpandedPreviewCategories(new Set());
+    if (!citoOnly) setCollapsedCategories(new Set());
+    setVisibleLimit(INITIAL_VISIBLE_COUNT);
+    setVisibleGroupLimit(INITIAL_VISIBLE_GROUP_COUNT);
   };
 
   const handlePdfDownload = async () => {
@@ -792,6 +830,7 @@ export function PriceCatalog({
                   activeCategory === category.id ? "is-active" : undefined
                 }
                 onClick={() => {
+                  revealResults();
                   setActiveCategory(category.id);
                   setZoneId("");
                   setQuery("");
@@ -848,19 +887,15 @@ export function PriceCatalog({
                 className={`price-cito-filter${citoOnly ? " is-active" : ""}`}
                 type="button"
                 aria-pressed={citoOnly}
-                onClick={() => {
-                  setCitoRequested(!citoOnly);
-                  setExpandedPreviewCategories(new Set());
-                  if (!citoOnly) setCollapsedCategories(new Set());
-                  setVisibleLimit(INITIAL_VISIBLE_COUNT);
-                  setVisibleGroupLimit(INITIAL_VISIBLE_GROUP_COUNT);
-                }}
+                aria-label="Доступні CITO, термінове виконання"
+                onClick={toggleCitoFilter}
               >
                 <span className="price-cito-filter-icon" aria-hidden="true">
                   ⚡
                 </span>
                 <span className="price-cito-filter-copy">
                   <strong>Доступні CITO</strong>
+                  <strong className="price-cito-short" aria-hidden="true">CITO</strong>
                   <small>Термінове виконання</small>
                 </span>
                 <span className="price-cito-filter-count">
@@ -870,7 +905,13 @@ export function PriceCatalog({
             )}
           </div>
 
-          <div className="medical-price-table" role="tabpanel">
+          <div
+            ref={resultsRef}
+            className="medical-price-table"
+            role="tabpanel"
+            data-more-groups={visibleGroupLimit > INITIAL_VISIBLE_GROUP_COUNT}
+            data-more-rows={visibleLimit > INITIAL_VISIBLE_COUNT}
+          >
               {imagingCategory && (
                 <ImagingZonePicker
                   zones={zones}
@@ -894,6 +935,7 @@ export function PriceCatalog({
                 );
                 const rowsId = `price-group-rows-${group.category}`;
                 const hasCito = group.items.some((item) => item.citoAvailable);
+                const previewCount = isCitoOverview ? CITO_CATEGORY_PREVIEW_COUNT : CATEGORY_PREVIEW_COUNT;
 
                 return (
                   <section
@@ -920,10 +962,9 @@ export function PriceCatalog({
                       />
                     </button>
 
-                    {!isCollapsed ? (
+                    <div className="price-disclosure" id={rowsId} inert={isCollapsed}>
                       <div
                         className={`medical-price-group-rows${hasCito ? " has-cito" : ""}`}
-                        id={rowsId}
                       >
                         <div className="medical-price-column-head" aria-hidden="true">
                           <span />
@@ -934,78 +975,27 @@ export function PriceCatalog({
                           <span>Вартість</span>
                           <span />
                         </div>
-                        {group.items.map((item) => {
-                          const isSelected = selectedIds.includes(item.id);
-                          const citoSelected = citoSelectedIds.includes(item.id);
-
-                          return (
-                            <article
-                              className={`medical-price-row${item.citoAvailable ? " has-cito" : ""}`}
-                              key={item.id}
-                            >
-                              <div className="medical-price-service">
-                                <span className="mobile-price-label">Послуга</span>
-                                <strong>{medicalHighlightParts(item.name, query).map((part, index) =>
-                                  part.matched ? <mark key={index}>{part.text}</mark> : part.text,
-                                )}</strong>
-                              </div>
-                              <div className={`medical-price-duration${!item.turnaround?.trim() ? " is-unspecified" : ""}`}>
-                                <strong>{getTurnaround(item)}</strong>
-                              </div>
-                              <div
-                                className={`medical-price-cito${item.citoAvailable ? "" : " is-empty"}`}
-                              >
-                                {item.citoAvailable ? (
-                                  <div className={`cito-control price-cito-control${citoSelected ? " is-active" : ""}`}>
-                                    <button
-                                      className="cito-switch"
-                                      type="button"
-                                      role="switch"
-                                      aria-checked={citoSelected}
-                                      aria-label={`CITO для ${item.name}, термінове виконання до 2 годин`}
-                                      onClick={() =>
-                                        setCitoForItem(item.id, !citoSelected)
-                                      }
-                                    >
-                                      <span aria-hidden="true" />
-                                    </button>
-                                  </div>
-                                ) : null}
-                              </div>
-                              <div className="medical-price-value">
-                                <span className="mobile-price-label">Вартість</span>
-                                <strong>
-                                  {formatPrice(item.amount)}
-                                </strong>
-                              </div>
-                              <button
-                                className={`price-row-action${isSelected ? " is-selected" : ""}`}
-                                type="button"
-                                aria-pressed={isSelected}
-                                aria-label={
-                                  isSelected
-                                    ? `Видалити ${item.name} з калькулятора`
-                                    : `Додати ${item.name} до калькулятора`
-                                }
-                                onClick={() => toggleItem(item.id)}
-                              >
-                                {isSelected ? "Додано" : "Додати"}
-                                <span aria-hidden="true">
-                                  {isSelected ? "✓" : "+"}
-                                </span>
-                              </button>
-                            </article>
-                          );
-                        })}
+                        {(group.isPreview ? group.items.slice(0, previewCount) : group.items).map(renderRow)}
+                        {group.isPreview && (
+                          <ExtraPriceRows
+                            id={`${rowsId}-extra`}
+                            expanded={isPreviewExpanded}
+                            items={group.items}
+                            previewCount={previewCount}
+                            renderRow={renderRow}
+                          />
+                        )}
                         {group.isPreview ? (
                           <button
                             className="price-group-view-all"
                             type="button"
+                            aria-controls={`${rowsId}-extra`}
                             aria-expanded={
                               isInlineOverview ? isPreviewExpanded : undefined
                             }
-                            onClick={() => {
+                            onClick={(event) => {
                               if (isInlineOverview) {
+                                if (isPreviewExpanded) anchorClosingList(event.currentTarget);
                                 setExpandedPreviewCategories((current) => {
                                   const next = new Set(current);
 
@@ -1040,16 +1030,12 @@ export function PriceCatalog({
                               className="price-group-view-all-action"
                               aria-hidden="true"
                             >
-                              {isInlineOverview
-                                ? isPreviewExpanded
-                                  ? "↑"
-                                  : "↓"
-                                : "→"}
+                              {isInlineOverview ? "↓" : "→"}
                             </span>
                           </button>
                         ) : null}
                       </div>
-                    ) : null}
+                    </div>
                   </section>
                 );
               })}
@@ -1077,10 +1063,10 @@ export function PriceCatalog({
               ) : null}
               {!visibleItems.length && (
                 <div className="price-search-empty" role="status">
-                  <h2>Послугу не знайдено</h2>
+                  <h2>{citoOnly ? "За фільтром CITO нічого не знайдено" : "Послугу не знайдено"}</h2>
                   <p>
-                    {imagingLabel && citoOnly
-                      ? `Вимкніть фільтр CITO, щоб переглянути доступні дослідження ${imagingLabel}.`
+                    {citoOnly
+                      ? "Вимкніть фільтр, щоб побачити й дослідження зі звичайним терміном виконання."
                       : selectedZone
                         ? "Спробуйте іншу назву або оберіть усі зони."
                         : "Спробуйте іншу назву або зателефонуйте адміністратору."}
@@ -1088,12 +1074,9 @@ export function PriceCatalog({
                   <button
                     className="outline-button"
                     type="button"
-                    onClick={() => {
-                      setCitoRequested(false);
-                      clearSearch();
-                    }}
+                    onClick={citoOnly ? toggleCitoFilter : clearSearch}
                   >
-                    {citoOnly ? "Очистити фільтри" : "Очистити пошук"}
+                    {citoOnly ? "Вимкнути CITO" : "Очистити пошук"}
                   </button>
                 </div>
               )}
@@ -1105,17 +1088,17 @@ export function PriceCatalog({
         <div className="price-calculator-spacer" aria-hidden="true" />
       ) : null}
 
-      {!calculatorOnly && selectedItems.length ? (
+      {/* A filtered main would position this fixed bar against the whole page. */}
+      {!calculatorOnly && selectedItems.length && typeof document !== "undefined" ? createPortal(
         <div className="price-calculator-bar has-items" role="region" aria-label="Обрані послуги">
           <div className="calculator-bar-copy" aria-live="polite" aria-atomic="true">
-            <span>{formatServiceCount(selectedItems.length)}</span>
+            <span>Обрано {formatServiceCount(selectedItems.length)}</span>
             <strong>{formatPrice(total)}</strong>
           </div>
-          <button type="button" aria-label="Відкрити калькулятор вартості" aria-haspopup="dialog" onClick={() => setCalculatorOpen(true)}>
-            Калькулятор
-            <span aria-hidden="true">→</span>
+          <button type="button" aria-label="Переглянути обрані послуги в калькуляторі" aria-haspopup="dialog" onClick={() => setCalculatorOpen(true)}>
+            Переглянути
           </button>
-        </div>
+        </div>, document.body
       ) : null}
 
       {calculatorOpen && typeof document !== "undefined" ? createPortal(
@@ -1124,11 +1107,29 @@ export function PriceCatalog({
           className="calculator-dialog-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.currentTarget === event.target) setCalculatorOpen(false);
+            if (event.currentTarget === event.target) closeCalculator();
           }}
         >
-          <div className="mobile-overlay-dismiss" aria-hidden="true" onClick={() => setCalculatorOpen(false)} />
-          <section
+          <div className="mobile-overlay-dismiss" aria-hidden="true" onClick={closeCalculator} />
+          {checkout ? (
+            <BookingDialog
+              opening={checkout}
+              onClose={closeCalculator}
+              calculator={{
+                order: checkout,
+                selectionChanged: !matchesCalculatorSelection(checkout.items, selectedIds, citoSelectedIds),
+                selectionEmpty: selectedItems.length === 0,
+                onPendingChange: (pending) => { bookingPending.current = pending; },
+                draft: bookingDraft,
+                onBack: (draft) => {
+                  if (!selectedItems.length) return closeCalculator();
+                  returningToCart.current = true;
+                  setBookingDraft(draft);
+                  setCheckout(null);
+                },
+              }}
+            />
+          ) : <section
             className="calculator-dialog"
             role="dialog"
             aria-modal="true"
@@ -1144,7 +1145,7 @@ export function PriceCatalog({
                 className="calculator-close"
                 type="button"
                 aria-label="Закрити калькулятор"
-                onClick={() => setCalculatorOpen(false)}
+                onClick={closeCalculator}
               >
                 <CloseIcon />
               </button>
@@ -1187,7 +1188,7 @@ export function PriceCatalog({
                     aria-label={`Видалити ${item.name}`}
                     onClick={() => {
                       toggleItem(item.id);
-                      if (selectedItems.length === 1) setCalculatorOpen(false);
+                      if (selectedItems.length === 1) closeCalculator();
                     }}
                   >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={{ display: "block", margin: "auto" }}>
@@ -1274,19 +1275,18 @@ export function PriceCatalog({
                   className="outline-button"
                   type="button"
                   onClick={() => {
-                    setSelectedIds([]);
-                    setCitoSelectedIds([]);
-                    setCalculatorOpen(false);
+                    clearPriceCalculatorSelection();
+                    closeCalculator();
                   }}
                 >
                   Очистити
                 </button>
-                <a className="book-button" href={checkoutHref} onClick={() => setCalculatorOpen(false)}>
-                  {isLaboratoryInquiry ? "Уточнити аналізи" : "Перейти до запису"} <span>→</span>
-                </a>
+                <button ref={checkoutButton} type="button" className="book-button" onClick={startCheckout}>
+                  {isLaboratoryInquiry ? "Уточнити аналізи" : "Перейти до запису"} <span aria-hidden="true">→</span>
+                </button>
               </div>
             </div>
-          </section>
+          </section>}
         </div>, document.body
       ) : null}
     </>

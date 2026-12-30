@@ -146,6 +146,13 @@
 .home-page .home-quick-action:hover { background-color: rgb(255 255 255 / 10%); }
 .home-page .home-quick-action:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 .home-page .quick-strip .quick-icon { width: 36px; height: 36px; }
+@media (min-width: 721px) and (max-width: 1080px) {
+  .home-page .home-quick-action {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px 8px;
+  }
+}
 /* Shared content rows keep every price aligned, including long service names. */
 .home-page .pricing-heading { margin-bottom: 16px; }
 .home-page .pricing-carousel { display: flex; flex-direction: column; }
@@ -268,7 +275,7 @@
   .home-page .quick-strip .home-quick-action {
     min-height: 104px;
     padding: 24px 16px;
-    align-items: center;
+    align-items: start;
   }
   .home-page .quick-strip h2 { margin: 0 0 8px; }
   .home-page .quick-strip p { margin: 0; }

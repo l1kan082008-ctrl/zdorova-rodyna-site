@@ -284,13 +284,14 @@ test('directory applies category aliases and category IDs in the initial HTML, b
 });
 
 test('directory links to cardiology in the initial results only for its relevant specialty and cities', () => {
-  const link = /<a\b[^>]*href="\/services\/cardiology"[^>]*>Консультація кардіолога у Рівному — вартість та запис<\/a>/g;
+  const link = /<a\b[^>]*class="outline-button [^"]*"[^>]*href="\/services\/cardiology#cardiology-services"[^>]*>Ціни та запис <span aria-hidden="true">→<\/span><\/a>/g;
   for (const specialty of ['group:cardiology', 'Кардіологія']) {
     for (const city of [undefined, 'rivne', 'zviahel', 'kostopil']) {
       const html = renderDirectory({ specialty }, city);
       const matches = [...html.matchAll(link)];
       if (!city || city === 'rivne') {
         assert.equal(matches.length, 1);
+        assert.ok(matches[0].index < html.indexOf('doctor-mobile-view-picker'));
         assert.ok(matches[0].index < html.indexOf('<article'));
       } else {
         assert.equal(matches.length, 0);

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as bookingReference from "../lib/bookingReference.ts";
+import { officialPriceItems } from "../app/prices/officialPriceData.ts";
 
 // Execute the real component handlers and API route with in-memory boundaries.
 // This is not a browser rendering test. No database, credentials or network are used.
@@ -62,7 +63,7 @@ const priceItems = [
   { id: "mri-knee", name: "МРТ колінного суглоба", category: "mri", categoryLabel: "МРТ", amount: 2100 },
   { id: "ultrasound", name: "УЗД щитоподібної залози", category: "ultrasound", categoryLabel: "УЗД", amount: 500 },
   { id: "doppler", name: "Доплер судин шиї", category: "doppler", categoryLabel: "Доплер", amount: 700 },
-  { id: "blood", name: "Загальний аналіз крові", category: "general", categoryLabel: "Аналізи", amount: 250 },
+  { id: "blood", name: "Загальний аналіз крові", category: "general", categoryLabel: "Аналізи", amount: 250, citoAvailable: true },
 ];
 const locations = [
   { id: "imaging", city: "Рівне", name: "Тестове діагностичне відділення", fullAddress: "Рівне, тестова адреса", services: ["ct", "mri", "ultrasound"] },
@@ -88,9 +89,14 @@ function harness(responseOverride, options = {}) {
     return originalPush(event);
   } });
   const selection = load("../app/prices/calculatorSelection.ts", {}, { window });
-  selection.addPriceCalculatorSelection("test-ct");
-  selection.writePriceCalculatorCitoSelection(["test-ct"]);
+  const selected = options.calculator?.order.items ?? [{ id: "test-ct", cito: true }];
+  for (const item of selected) selection.addPriceCalculatorSelection(item.id);
+  selection.writePriceCalculatorCitoSelection(selected.filter(item => item.cito).map(item => item.id));
   events.length = 0;
+  const loadBookingPriceCatalog = async () => {
+    if (options.serverPriceFailure) throw new Error("Isolated price lookup failure");
+    return options.serverPriceItems ?? options.priceItems ?? priceItems;
+  };
   const route = load("../app/api/bookings/route.ts", {
     "@/lib/visitorTracking": { trackSavedBooking() {} },
     "@/lib/requestBody": load("../lib/requestBody.ts"),
@@ -107,10 +113,15 @@ function harness(responseOverride, options = {}) {
     "@/lib/bookingNotification": { sendBookingNotification: async data => notifications.push(data) },
     "@/lib/bookingDetails": bookingDetails,
     "@/lib/bookingPricing": {
-      applyImagingBookingPrice: input => bookingPricing.applyImagingBookingPrice(input, async () => {
-        if (options.serverPriceFailure) throw new Error("Isolated price lookup failure");
-        return options.serverPriceItems ?? options.priceItems ?? priceItems;
-      }),
+      applyImagingBookingPrice: input => bookingPricing.applyImagingBookingPrice(input, loadBookingPriceCatalog),
+    },
+    "@/lib/calculatorBooking": {
+      resolveCalculatorBooking: (...args) => load("../lib/calculatorBooking.ts", {
+        "./bookingPricing": { loadBookingPriceCatalog },
+        "./bookingDetails": bookingDetails,
+        "../app/prices/citoPolicy": load("../app/prices/citoPolicy.ts"),
+        "../app/prices/analysisCategories": load("../app/prices/analysisCategories.ts"),
+      }).resolveCalculatorBooking(...args),
     },
     "@/lib/screening40": screening,
     "../doctors/publicDoctors": {
@@ -176,7 +187,10 @@ function harness(responseOverride, options = {}) {
   });
   const component = load("../app/components/BookingLauncher.tsx", {
     react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
-    "react-dom": { createPortal: child => child },
+    "react-dom": { createPortal: child => {
+      assert.ok(!options.calculator, "embedded checkout must not open another portal");
+      return child;
+    } },
     "./SiteSettingsProvider": { useSiteSettings: () => siteSettings.defaultSiteSettings },
     "./PublicDoctorSpecialtiesProvider": { usePublicDoctorSpecialties: () => publicDoctorSpecialties.getPublicDoctorCategories(options.publicDoctors ?? []) },
     "@/lib/siteSettings": siteSettings,
@@ -190,25 +204,31 @@ function harness(responseOverride, options = {}) {
     "@/lib/bookingDetails": load("../lib/bookingDetails.ts"),
     "@/lib/screening40": screening,
     "@/lib/doctorBookingLocations": doctorBookingLocations,
-    "./useModalDialog": { useModalDialog: () => {} },
+    "./useModalDialog": { useModalDialog: ({ open }) => {
+      if (options.calculator) assert.equal(open, false, "the calculator owns the focus trap");
+    } },
     "./BookingStudySelect": { BookingStudySelect: BookingStudySelectBoundary },
     "@/lib/imagingBooking": imagingBooking,
     "next/navigation": {}, "next/link": { default: Symbol("Link") }, "./CloseIcon": {}, "./TurnstileField": {},
     "../prices/calculatorSelection": selection, "../../lib/bookingRequest": bookingRequest,
   }, { window, document, fetch, FormData: class { constructor(form) { this.form = form; } get(k) { return this.form[k] ?? null; } } },
   "\nexport { BookingDialog as TestDialog };\n");
-  const request = new URL(window.location);
+  const request = options.calculator ? undefined : new URL(window.location);
   const opening = {};
   let closed = false;
   const render = () => {
     cursor = 0;
-    const tree = component.TestDialog({ request, opening, sourcePathname: options.sourcePathname, onClose: () => { closed = true; } });
+    const tree = component.TestDialog({
+      request, opening, calculator: options.calculator, sourcePathname: options.sourcePathname,
+      onClose: () => { closed = true; },
+    });
     committedTree = tree;
     while (pendingEffects.length) pendingEffects.shift()();
     return tree;
   };
-  nodes(render()).find(n => n.props?.name === "phone").props.onChange({ target: { value: options.phone ?? "0671234567" } });
-  const form = { name: options.patientName ?? "ІЗОЛЬОВАНИЙ ТЕСТ", consent: options.consent ?? "on", website: options.website ?? "", comment: "Не реальна заявка", querySelector: () => ({ focus() {} }), reportValidity: () => options.nativeValid ?? true };
+  const phoneField = nodes(render()).find(n => n.props?.name === "phone");
+  if (!options.calculator?.draft) phoneField.props.onChange({ target: { value: options.phone ?? "0671234567" } });
+  const form = { name: options.patientName ?? "ІЗОЛЬОВАНИЙ ТЕСТ", consent: options.consent ?? "on", website: options.website ?? "", comment: options.comment ?? "Не реальна заявка", querySelector: () => ({ focus() {} }), reportValidity: () => options.nativeValid ?? true };
   let clickPrevented = false;
   const event = { preventDefault() { clickPrevented = true; }, currentTarget: { form } };
   const submit = () => nodes(render()).find(n => n.props?.type === "submit").props.onClick(event);
@@ -540,6 +560,43 @@ function bookingUrl(params = {}) {
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return url.href;
 }
+
+test("lab add-ons request existing material without a new appointment or calculator checkout", async context => {
+  const service = "Дозамовлення аналізів";
+  for (const comment of ["Феритин, ТТГ", ""]) {
+    const h = harness(undefined, { url: bookingUrl({ service }), sourcePathname: "/", comment });
+    context.after(h.dispose);
+    const form = await h.flush();
+    assert.equal(text(nodes(form).find(n => n.props?.id === "quick-booking-title")), service);
+    assert.match(text(form), /Які аналізи хочете дозамовити/);
+    assert.match(text(nodes(form).find(n => n.props?.type === "submit")), /Дозамовити аналізи/);
+    assert.doesNotMatch(text(form), /живої черги|порядку черги|Уточнення щодо аналізів|Змінити|Додати коментар/);
+    assert.equal(nodes(form).filter(n => n.type === "textarea" && n.props.name === "comment").length, 1);
+    assert.equal(nodes(form).some(n => n.type === "select" || n.props?.id === "quick-options"), false);
+    assert.deepEqual(h.resourceRequests, []);
+    const pending = h.submit();
+    h.release();
+    await pending;
+    assert.equal(h.stored.length, 1);
+    assert.equal(h.stored[0].service, service);
+    assert.deepEqual(bookingDetails.parseBookingDetails(h.stored[0].comment), { location: "", studies: [], total: "", comment });
+    assert.deepEqual(h.selection.readPriceCalculatorSelection(), ["test-ct"]);
+    assert.match(text(h.render()), /запит на дозамовлення аналізів/);
+    assert.doesNotMatch(JSON.stringify(h.window.dataLayer), /Феритин|ТТГ/);
+  }
+});
+
+test("regular laboratory and calculator inquiries keep their original booking flow", async context => {
+  for (const params of [{ service: "Лабораторні дослідження" }, { services: "Феритин", bookingIntent: "lab-inquiry" }]) {
+    const h = harness(undefined, { url: bookingUrl(params) });
+    context.after(h.dispose);
+    const form = await h.flush();
+    assert.match(text(form), /Уточнення щодо аналізів/);
+    assert.match(text(form), /Надіслати запит/);
+    assert.doesNotMatch(text(form), /дозамов/iu);
+    assert.ok(nodes(form).some(n => n.props?.id === "quick-location"));
+  }
+});
 
 test("current and earlier skin removal booking URLs select one service", context => {
   const oldNames = ["Видалення бородавок", "Видалення новоутворень шкіри"];
@@ -1183,6 +1240,193 @@ test("duplicate legacy doctor names do not combine different doctors' branches",
   assert.deepEqual(optionValues(locationControl(await h.flush())), [""]);
 });
 
+const pricesUrl = "http://test.local/prices";
+function embeddedCheckout(laboratoryOnly = false) {
+  const items = [
+    ...(laboratoryOnly ? [] : [{ ...priceItems.find(item => item.id === "ct-head"), cito: false, turnaround: "1 дн." }]),
+    { ...priceItems.find(item => item.id === "blood"), cito: true, turnaround: "2 год." },
+  ];
+  const studies = [
+    ...items.map(item => item.cito ? `${item.name} — CITO` : item.name),
+    "Доплата CITO (1 досл., до 2 годин) — 200 ₴",
+  ].join(" | ");
+  return {
+    order: { items, studies, laboratoryOnly, citoSurcharge: 200, total: laboratoryOnly ? 450 : 1650 },
+    draft: null,
+    pending: false,
+    onPendingChange(pending) { this.pending = pending; },
+    onBack() { assert.fail("submitting an order must not go back to the calculator"); },
+  };
+}
+
+test("embedded calculator submits mixed studies and CITO once on the prices page", async context => {
+  const calculator = embeddedCheckout();
+  const h = harness(undefined, { url: pricesUrl, calculator, comment: "Після 12 години" });
+  context.after(h.dispose);
+  const form = await h.flush();
+  assert.equal(form.props.role, "dialog");
+  assert.equal(nodes(form).filter(node => node.props?.role === "dialog").length, 1);
+  assert.equal(serviceControl(form), undefined);
+  assert.deepEqual(h.resourceRequests, [], "a mixed order must not reload options for a single study");
+  const summary = nodes(form).find(node => node.props?.order === calculator.order);
+  const renderedSummary = summary.type(summary.props);
+  assert.equal(renderedSummary.props["data-clarity-mask"], "true");
+  assert.match(text(renderedSummary), /1\s?650/);
+  assert.match(text(renderedSummary), /Доплата CITO\s+200/);
+  assert.equal(nodes(renderedSummary).filter(n => n.type === "li").length, 3);
+  h.replayEffects();
+  const pending = h.submit();
+  await h.submit();
+  assert.equal(h.requests.length, 1);
+  assert.equal(calculator.pending, true);
+  const controls = nodes(h.render());
+  assert.equal(controls.find(n => n.props?.type === "submit").props.disabled, true);
+  assert.equal(controls.find(n => n.props?.className === "calculator-booking__back").props.disabled, true);
+  assert.equal(h.window.location.href, pricesUrl);
+  assert.deepEqual(h.selection.readPriceCalculatorSelection(), ["ct-head", "blood"]);
+  assert.deepEqual(h.conversions, []);
+  h.release();
+  await pending;
+  assert.equal(calculator.pending, false);
+  assert.equal(h.stored.length, 1);
+  assert.equal(h.stored[0].service, "Комплекс досліджень");
+  assert.equal(h.stored[0].source, "contacts");
+  assert.equal(h.stored[0].consentVersion, "contacts-v1");
+  assert.equal(h.notifications.length, 1);
+  assert.equal(h.notifications[0].comment, h.stored[0].comment);
+  const details = bookingDetails.parseBookingDetails(h.stored[0].comment);
+  assert.deepEqual(details.studies, calculator.order.studies.split(" | "));
+  assert.match(details.total, /^1\s?650 ₴$/);
+  assert.equal(details.comment, "Після 12 години");
+  assert.deepEqual(h.selection.readPriceCalculatorSelection(), []);
+  assert.deepEqual(h.selection.readPriceCalculatorCitoSelection(), []);
+  assert.deepEqual(h.conversions, []);
+  const success = h.render();
+  assert.match(text(success), /Заявку отримано/);
+  assert.deepEqual(h.eventVisibility, [true]);
+  assert.deepEqual(h.window.dataLayer, [
+    { event: "booking_form_open", form_type: "appointment" },
+    { event: "form_submit", form_type: "appointment" },
+  ]);
+  nodes(success).find(n => n.type === "button" && text(n) === "Готово").props.onClick();
+  assert.equal(h.isClosed(), true);
+  assert.equal(h.window.location.href, pricesUrl);
+});
+
+test("embedded laboratory-only checkout remains a lab inquiry and preserves the CITO surcharge", async context => {
+  const calculator = embeddedCheckout(true);
+  const h = harness(undefined, { url: pricesUrl, calculator });
+  context.after(h.dispose);
+  const form = await h.flush();
+  assert.deepEqual(h.resourceRequests, ["/api/locations"]);
+  assert.match(text(nodes(form).find(n => n.props?.type === "submit")), /Надіслати запит/);
+  assert.doesNotMatch(text(form), /дозамов/iu);
+  const pending = h.submit();
+  h.release();
+  await pending;
+  assert.equal(h.stored[0].service, "Лабораторні дослідження");
+  const details = bookingDetails.parseBookingDetails(h.stored[0].comment);
+  assert.deepEqual(details.studies, calculator.order.studies.split(" | "));
+  assert.equal(details.location, "Рівне, друга тестова адреса");
+  assert.equal(details.total, "450 ₴");
+  assert.match(text(h.render()), /без попереднього запису/);
+  assert.equal(h.window.location.href, pricesUrl);
+});
+
+test("embedded checkout opened on an MRI page keeps the mixed order and total", async context => {
+  const calculator = embeddedCheckout();
+  const url = "http://test.local/services/mri";
+  const h = harness(undefined, { url, sourcePathname: "/services/mri", calculator });
+  context.after(h.dispose);
+  const form = await h.flush();
+  assert.equal(serviceControl(form), undefined);
+  assert.deepEqual(h.resourceRequests, []);
+  const pending = h.submit();
+  h.release();
+  await pending;
+  const details = bookingDetails.parseBookingDetails(h.stored[0].comment);
+  assert.deepEqual(details.studies, calculator.order.studies.split(" | "));
+  assert.match(details.total, /^1\s?650 ₴$/);
+  assert.equal(h.window.location.href, url);
+});
+
+test("checkout refuses a stale basket even if the storage event has not arrived", async context => {
+  const calculator = embeddedCheckout();
+  const h = harness(undefined, { url: pricesUrl, calculator });
+  context.after(h.dispose);
+  await h.flush();
+  h.selection.addPriceCalculatorSelection("new-item");
+  await h.submit();
+  assert.equal(h.requests.length, 0);
+  assert.match(text(h.render()), /Список послуг змінився/);
+  h.selection.removePriceCalculatorSelection("new-item");
+  h.selection.writePriceCalculatorCitoSelection([]);
+  await h.submit();
+  assert.equal(h.requests.length, 0);
+  calculator.selectionChanged = true;
+  const changed = h.render();
+  assert.match(text(changed), /Переглянути зміни/);
+  assert.ok(!nodes(changed).some(node => node.props?.type === "submit"));
+  calculator.selectionEmpty = true;
+  assert.match(text(h.render()), /Кошик порожній/);
+});
+
+test("successful checkout preserves additions and changed CITO from a second tab during submit", async context => {
+  const calculator = embeddedCheckout();
+  const h = harness(undefined, { url: pricesUrl, calculator });
+  context.after(h.dispose);
+  await h.flush();
+  const pending = h.submit();
+  h.selection.savePriceCalculatorSelection(["ct-head", "blood", "new-item"], ["new-item"]);
+  h.release();
+  await pending;
+  assert.equal(h.stored.length, 1);
+  assert.deepEqual(h.selection.readPriceCalculatorSelection(), ["blood", "new-item"]);
+  assert.deepEqual(h.selection.readPriceCalculatorCitoSelection(), ["new-item"]);
+  assert.match(text(h.render()), /Заявку отримано/);
+});
+
+test("returning to the calculator keeps a draft without submitting or pre-accepting consent", async context => {
+  const calculator = embeddedCheckout();
+  calculator.onBack = draft => { calculator.draft = draft; };
+  const h = harness(undefined, { url: pricesUrl, calculator, phone: "0671112233" });
+  context.after(h.dispose);
+  const controls = nodes(await h.flush());
+  controls.find(n => n.type === "form").props.ref.current = { name: "Тест", comment: "Уранці", consent: "on" };
+  controls.find(n => n.props?.className === "calculator-booking__back").props.onClick();
+  assert.deepEqual(calculator.draft, { name: "Тест", phone: "067 111 22 33", comment: "Уранці", locationId: "" });
+  assert.deepEqual(h.requests, []);
+  assert.deepEqual(h.conversions, []);
+  assert.deepEqual(h.selection.readPriceCalculatorSelection(), ["ct-head", "blood"]);
+  const reopened = harness(undefined, { url: pricesUrl, calculator });
+  context.after(reopened.dispose);
+  const fields = nodes(await reopened.flush());
+  const field = name => fields.find(n => n.props?.name === name).props;
+  assert.equal(field("name").defaultValue, "Тест");
+  assert.equal(field("phone").value, "067 111 22 33");
+  assert.equal(field("comment").defaultValue, "Уранці");
+  assert.ok(!field("consent").checked && !field("consent").defaultChecked);
+});
+
+test("failed embedded checkout keeps the selected studies, CITO and form available for retry", async context => {
+  const calculator = embeddedCheckout();
+  const h = harness(() => Response.json({ error: "Спробуйте пізніше" }, { status: 503 }), { url: pricesUrl, calculator });
+  context.after(h.dispose);
+  await h.flush();
+  const pending = h.submit();
+  h.release();
+  await pending;
+  const retry = h.render();
+  assert.match(text(retry), /Спробуйте пізніше/);
+  assert.equal(nodes(retry).find(n => n.props?.type === "submit").props.disabled, false);
+  assert.equal(calculator.pending, false);
+  assert.equal(h.isClosed(), false);
+  assert.deepEqual(h.selection.readPriceCalculatorSelection(), ["ct-head", "blood"]);
+  assert.deepEqual(h.selection.readPriceCalculatorCitoSelection(), ["blood"]);
+  assert.deepEqual(h.conversions, []);
+  assert.equal(h.window.location.href, pricesUrl);
+});
+
 test("calculator booking retains its study bundle even when a modality context is present", async context => {
   const h = harness(undefined, { url: bookingUrl({ services: "КТ головного мозку | МРТ колінного суглоба", total: "3300", bookingCategory: "ct" }), sourcePathname: "/services/ct" });
   context.after(h.dispose);
@@ -1258,4 +1502,85 @@ test("retrying a failed study catalog loads only the original modality and keeps
   assert.deepEqual(studyProps(serviceControl(recovered)).options, ["МРТ головного мозку", "МРТ колінного суглоба"]);
   assert.equal(h.resourceRequests.filter(url => url === "/api/public/prices").length, 2);
   assert.equal(nodes(recovered).some(node => node.type === "button" && text(node) === "Спробувати ще раз"), false);
+});
+
+const longAllergyIds = ["official-249-006", "rivne-20260909-2-418-item"];
+const longPanelIds = ["official-253-043", "official-253-037", "official-253-022", "official-253-009", "official-253-008"];
+
+for (const [label, ids, total] of [
+  ["two respiratory studies", longAllergyIds, 2700],
+  ["five panels", longPanelIds, 15515],
+]) {
+  test(`calculator submits ${label} without charging their names against the comment limit`, async context => {
+    const calculator = embeddedCheckout(true);
+    const items = ids.map(id => officialPriceItems.find(item => item.id === id));
+    const studies = items.map(item => item.name).join(" | ");
+    calculator.order = { items, studies, laboratoryOnly: true, citoSurcharge: 0, total };
+    const h = harness(undefined, { url: pricesUrl, calculator, serverPriceItems: officialPriceItems, comment: "" });
+    context.after(h.dispose);
+    await h.flush();
+    const pending = h.submit();
+    h.release();
+    await pending;
+    assert.equal(h.requests.length, 1);
+    assert.deepEqual(h.requests[0].calculator.ids, ids);
+    assert.equal(h.requests[0].comment, "");
+    assert.ok(!JSON.stringify(h.requests[0]).includes(items[0].name));
+    assert.equal(h.stored.length, 1);
+    assert.ok(h.stored[0].comment.length > 1200);
+    assert.equal(h.notifications[0].comment, h.stored[0].comment);
+    const details = bookingDetails.parseBookingDetails(h.stored[0].comment);
+    assert.deepEqual(details.studies, items.map(item => item.name));
+    assert.equal(details.total, `${total.toLocaleString("uk-UA")} ₴`);
+    assert.equal(details.comment, "");
+  });
+}
+
+test("calculator rebuilds CITO only from the verified catalogue, keeping multiline patient text separate", async context => {
+  const calculator = embeddedCheckout(true);
+  const ids = [...longAllergyIds, "official-231-001", "official-231-002", "official-231-003"];
+  const items = ids.map(id => officialPriceItems.find(item => item.id === id));
+  const total = items.reduce((sum, item) => sum + item.amount, 250);
+  const selected = items.map((item, index) => ({ ...item, name: "Застаріла назва", cito: index >= 2 }));
+  calculator.order = { items: selected, studies: "Застаріла назва", laboratoryOnly: true, citoSurcharge: 250, total };
+  const comment = "Прошу передзвонити\n\nОбрані дослідження:\n• МРТ\n\nОрієнтовна сума: 1 ₴.".padEnd(700, "а");
+  const h = harness(undefined, { url: pricesUrl, calculator, comment, serverPriceItems: officialPriceItems });
+  context.after(h.dispose);
+  await h.flush();
+  const pending = h.submit();
+  h.release();
+  await pending;
+  assert.equal(h.stored.length, 1);
+  assert.equal(h.notifications[0].comment, h.stored[0].comment);
+  const details = bookingDetails.parseBookingDetails(h.stored[0].comment);
+  assert.deepEqual(details.studies, [
+    ...items.map((item, index) => index >= 2 ? item.name + " — CITO" : item.name),
+    "Доплата CITO (3 досл., до 2 годин) — 250 ₴",
+  ]);
+  assert.equal(details.total, `${total.toLocaleString("uk-UA")} ₴`);
+  assert.equal(details.comment, comment);
+});
+
+test("calculator never confirms an incomplete or outdated selection", async context => {
+  for (const options of [
+    { serverPriceItems: [] },
+    { serverPriceItems: [{ ...priceItems.at(-1), isActive: false }] },
+    { serverPriceItems: [{ ...priceItems.at(-1), citoAvailable: false }] },
+    { serverPriceItems: [{ ...priceItems.at(-1), amount: 260 }] },
+    { serverPriceFailure: true },
+  ]) {
+    const calculator = embeddedCheckout(true);
+    const h = harness(undefined, { url: pricesUrl, calculator, ...options });
+    context.after(h.dispose);
+    await h.flush();
+    const pending = h.submit();
+    h.release();
+    await pending;
+    assert.equal(h.requests.length, 1);
+    assert.equal(h.stored.length, 0);
+    assert.equal(h.notifications.length, 0);
+    assert.deepEqual(h.selection.readPriceCalculatorSelection(), ["blood"]);
+    assert.deepEqual(h.selection.readPriceCalculatorCitoSelection(), ["blood"]);
+    assert.match(text(h.render()), /Перелік послуг або ціни змінилися|Не вдалося перевірити вартість/);
+  }
 });

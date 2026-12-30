@@ -15,11 +15,11 @@ const commentHeading = "Коментар:\n";
 /** Keep exact study boundaries in the existing text field, without a storage migration. */
 export function formatBookingComment(input: {
   locationComment: string;
-  studies: string;
+  studies: string | readonly string[];
   total: string;
   comment: string;
 }) {
-  const studies = input.studies.split(" | ")
+  const studies = (typeof input.studies === "string" ? input.studies.split(" | ") : input.studies)
     .map((study) => study.replace(/[\r\n]+/gu, " ").trim()).filter(Boolean);
   return [
     input.locationComment.startsWith(locationPrefix)
@@ -129,7 +129,7 @@ export function withBookingTotal(comment: string, total: number | null): string 
   return formatBookingComment({
     locationComment: details.location && details.location !== locationHelp
       ? `${locationPrefix}${details.location}` : details.location,
-    studies: details.studies.join(" | "),
+    studies: details.studies,
     total: total === null ? "" : String(total),
     comment: details.comment,
   });

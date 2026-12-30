@@ -25,3 +25,15 @@ export function groupDoctorsByCity(doctors: Doctor[], locations: CenterLocation[
   }
   return { byCity, availableCities: cities.filter(city => byCity[city].size > 0) };
 }
+
+// A city page only renders its own profiles. Keep enough information to check
+// the same filters in other cities without sending their full profiles.
+export function getDoctorCityOptions(doctors: Doctor[], { byCity, availableCities }: ReturnType<typeof groupDoctorsByCity>) {
+  return availableCities.map(slug => ({
+    slug,
+    doctors: doctors.flatMap(({ id, name, specialty }) => {
+      const branches = byCity[slug].get(id);
+      return branches ? [{ id, name, specialty, branch: branches.map(branch => branch.fullAddress).join("\n") }] : [];
+    }),
+  }));
+}

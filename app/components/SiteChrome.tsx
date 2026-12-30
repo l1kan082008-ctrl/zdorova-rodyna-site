@@ -330,7 +330,7 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
       setSelectedServiceCount(readPriceCalculatorSelection().length);
     };
     const updateFromStorage = (event: StorageEvent) => {
-      if (event.key === PRICE_CALCULATOR_STORAGE_KEY) {
+      if (event.key === PRICE_CALCULATOR_STORAGE_KEY || event.key === null) {
         updateSelectedServiceCount();
       }
     };
@@ -371,6 +371,7 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
       />
       <header
         ref={headerRef}
+        data-has-selection={selectedServiceCount > 0 || undefined}
         className={menuOpen ? "site-header inner-header is-menu-open" : "site-header inner-header"}
         role={menuOpen ? "dialog" : undefined}
         aria-modal={menuOpen ? "true" : undefined}
@@ -475,27 +476,31 @@ export function SiteHeader({ active, home = false, bookingHref = "/contacts#book
       </nav>
 
       <div className="header-actions">
-        {selectedServiceCount ? (
-          <a
-            className="header-selection"
-            href="/prices#calculator"
-            aria-label={`Обрані послуги: ${selectedServiceCount}`}
-            onClick={(event) => {
-              setMenuOpen(false);
+        <a
+          className="header-selection"
+          href="/prices#calculator"
+          inert={!selectedServiceCount}
+          aria-label={`Обрані послуги: ${selectedServiceCount}`}
+          onClick={(event) => {
+            setMenuOpen(false);
 
-              event.preventDefault();
-              window.requestAnimationFrame(() => {
-                window.dispatchEvent(new CustomEvent(PRICE_CALCULATOR_OPEN_EVENT));
-              });
-            }}
-          >
-            <span className="header-selection-icon" aria-hidden="true">
-              ✓
-            </span>
-            <span className="header-selection-label">Обрані послуги</span>
-            <strong>{selectedServiceCount}</strong>
-          </a>
-        ) : null}
+            event.preventDefault();
+            window.requestAnimationFrame(() => {
+              window.dispatchEvent(new CustomEvent(PRICE_CALCULATOR_OPEN_EVENT));
+            });
+          }}
+        >
+          <span className="header-selection-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M1.5 3h2.8l2.6 12.2a2 2 0 0 0 2 1.6H19" />
+              <path d="M5.1 6.5h17l-2.2 7H6.6" />
+              <circle cx="9.5" cy="20.5" r="1.5" fill="currentColor" stroke="none" />
+              <circle cx="18" cy="20.5" r="1.5" fill="currentColor" stroke="none" />
+            </svg>
+          </span>
+          <span className="header-selection-label">Обрані послуги</span>
+          <strong>{selectedServiceCount}</strong>
+        </a>
         <div className="header-contact-actions">
         {home ? (
           <div className="header-home-action">

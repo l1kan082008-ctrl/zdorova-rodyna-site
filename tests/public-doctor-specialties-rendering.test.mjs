@@ -53,6 +53,7 @@ const { getPublicDoctorCategories } = load("lib/publicDoctorSpecialties.ts");
 const { PublicDoctorSpecialtiesProvider } = load("app/components/PublicDoctorSpecialtiesProvider.tsx");
 const { SiteHeader } = load("app/components/SiteChrome.tsx");
 const { DoctorsDirectory } = load("app/doctors/DoctorsDirectory.tsx");
+const { groupDoctorsByCity, getDoctorCityOptions } = load("app/doctors/doctorCityDirectory.ts");
 const { defaultDoctors } = load("app/doctors/doctorData.ts");
 const { ConsultationExperience } = load("app/services/[slug]/ConsultationExperience.tsx");
 
@@ -112,6 +113,88 @@ test("both oncology links open the filtered directory when an oncologist is publ
     assert.ok(directory.includes('href="/doctors/published-oncologist"'));
     assert.ok(!directory.includes('href="/doctors/radiologist"'));
   }
+});
+
+test("city links match public doctors across the whole catalog, including from a city page", (t) => {
+  const search = t.mock.method(navigation, "useSearchParams");
+  const locations = ["Рівне", "Звягель", "Костопіль"].map((city, i) => ({
+    id: String(i), city, name: city, address: "вул. Тестова, 1", fullAddress: `м. ${city}, вул. Тестова, 1`,
+  }));
+  const [r, z, k] = locations.map(location => location.fullAddress);
+  const doctor = (id, specialty, branch) => ({ ...defaultDoctors[0], id, name: id, specialty, branch });
+  const catalog = [
+    doctor("Бульчак", "Уролог, лікар УЗД", r),
+    doctor("Кардіолог", "Кардіолог", r),
+    doctor("Сонолог", "Лікар УЗД", z),
+    doctor("Нейрохірург", "Нейрохірург", [z, k].join("\n")),
+    doctor("Рентгенолог", "Рентгенолог", k),
+    doctor("Без адреси", "Уролог", "вул. Тестова, 1"),
+    { ...doctor("Прихований", "Уролог", k), isActive: false },
+  ];
+  const directory = groupDoctorsByCity(catalog, locations);
+  const cityOptions = getDoctorCityOptions(catalog, directory);
+  function render(params, city) {
+    search.mock.mockImplementation(() => new URLSearchParams(params));
+    const initialDoctors = catalog.filter(d => d.isActive && (!city || directory.byCity[city].has(d.id)));
+    return renderToStaticMarkup(React.createElement(DoctorsDirectory, {
+      initialDoctors, cityOptions, city, catalogSpecialties: getPublicDoctorCategories(catalog),
+      cityBranches: city && Object.fromEntries(directory.byCity[city]),
+    }));
+  }
+  const slugs = html => [...html.matchAll(/href="\/doctors\/city\/([a-z]+)/gu)].map(match => match[1]);
+  for (const specialty of ["Уролог", "group:urology", "Кардіологія"]) {
+    const html = render({ specialty });
+    assert.deepEqual(slugs(html), ["rivne"]);
+    assert.doesNotMatch(html, /Усі міста/);
+  }
+  assert.deepEqual(slugs(render({ specialty: "Лікар-УЗД" })), ["rivne", "zviahel"]);
+  const fromCity = render({ specialty: "group:ultrasound" }, "zviahel");
+  assert.deepEqual(slugs(fromCity), ["rivne", "zviahel"]);
+  assert.ok(fromCity.includes('href="/doctors?specialty=group%3Aultrasound"'));
+  assert.ok(fromCity.includes('href="/doctors/city/rivne?specialty=group%3Aultrasound"'));
+  assert.deepEqual(slugs(render({ specialty: "Нейрохірург" })), ["zviahel", "kostopil"]);
+  assert.deepEqual(slugs(render({ search: "бульчак" })), ["rivne"]);
+  assert.deepEqual(slugs(render({ search: "Костопіль" })), ["kostopil"]);
+  const reporting = render({ specialty: "group:radiology" });
+  assert.doesNotMatch(reporting, /Місто прийому/);
+  assert.ok(reporting.includes("doctor-card-Рентгенолог"));
+  assert.deepEqual(slugs(render({})), ["rivne", "zviahel", "kostopil"]);
+});
+
+test("address searches keep exactly the same doctors before and after choosing a city", t => {
+  const search = t.mock.method(navigation, "useSearchParams");
+  const { centerLocations } = load("app/contacts/locationData.ts");
+  const rivne = centerLocations.find(location => location.id === "stelmakha-18m");
+  const zviahel = centerLocations.find(location => location.city === "Звягель");
+  const doctor = (id, branch) => ({ ...defaultDoctors[0], id, name: id, specialty: "Уролог", branch });
+  const catalog = [
+    doctor("short", rivne.address),
+    doctor("legacy", "вул. Стельмаха, 18-М"),
+    doctor("both", [rivne.fullAddress, zviahel.fullAddress].join("\n")),
+    doctor("other", zviahel.fullAddress),
+    { ...doctor("reporting", rivne.address), specialty: "Рентгенолог" },
+  ];
+  const directory = groupDoctorsByCity(catalog, centerLocations);
+  const cityOptions = getDoctorCityOptions(catalog, directory);
+  function render(query, city) {
+    search.mock.mockImplementation(() => new URLSearchParams({ search: query }));
+    const initialDoctors = catalog.filter(doctor => !city || directory.byCity[city].has(doctor.id));
+    const html = renderToStaticMarkup(React.createElement(DoctorsDirectory, {
+      initialDoctors, cityOptions, city, cityBranches: city && Object.fromEntries(directory.byCity[city]),
+    }));
+    return {
+      doctors: catalog.filter(doctor => html.includes(`doctor-card-${doctor.id}`)).map(doctor => doctor.id),
+      cities: [...html.matchAll(/href="\/doctors\/city\/([a-z]+)/gu)].map(match => match[1]),
+    };
+  }
+  for (const query of ["Курчатова", "Стельмаха, 18", "Рівне", "Курчатова 18", "Стельмаха 18м", "вул. Стельмаха, 18-М"]) {
+    const results = { doctors: ["short", "legacy", "both"], cities: ["rivne"] };
+    assert.deepEqual(render(query), results, query);
+    assert.deepEqual(render(query, "rivne"), results, query);
+    assert.deepEqual(render(query, "zviahel").doctors, [], query);
+  }
+  assert.deepEqual(render("Звягель"), { doctors: ["both", "other"], cities: ["zviahel"] });
+  assert.deepEqual(render("reporting"), { doctors: ["reporting"], cities: [] });
 });
 
 test("ultrasound directory links to the service for both entry points and the selected city", (t) => {

@@ -83,7 +83,7 @@ function explicitServiceCategory(value: string): BookingCategory | undefined {
   if (/^мрт(?:\s|$)|^магнітно[ -]резонанс/iu.test(value)) return "mri";
   if (/^кт(?:[\s-]|$)|^комп[’'`]?ютерн.*томограф/iu.test(value)) return "ct";
   if (/^узд(?:\s|$)|^ультразвук|^ехо(?:\s|кг|кардіо|\()/iu.test(value)) return "ultrasound";
-  if (/^лаборатор|^аналіз|^загальн.*аналіз|^забір (?:крові|біоматеріалу)/iu.test(value)) return "laboratory";
+  if (/^лаборатор|^аналіз|^дозамовлення аналізів$|^загальн.*аналіз|^забір (?:крові|біоматеріалу)/iu.test(value)) return "laboratory";
   if (/^консультац|^прийом|^запис до лікаря|^сімейна медицина$/iu.test(value)) return "doctor";
   return undefined;
 }

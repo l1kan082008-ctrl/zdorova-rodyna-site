@@ -5,7 +5,7 @@ import { ServiceBookingCta } from "../services/[slug]/ServiceBookingCta";
 import { doctorDirectoryPath, type DoctorDirectoryCitySlug } from "../../lib/doctorDirectoryCities";
 import { getPublicDoctorCategories } from "../../lib/publicDoctorSpecialties";
 import { DoctorsDirectory } from "./DoctorsDirectory";
-import { groupDoctorsByCity } from "./doctorCityDirectory";
+import { getDoctorCityOptions, groupDoctorsByCity } from "./doctorCityDirectory";
 
 export const doctorCityHeadings = {
   rivne: "Лікарі у Рівному",
@@ -15,8 +15,8 @@ export const doctorCityHeadings = {
 
 export async function DoctorDirectoryPage({ city }: { city?: DoctorDirectoryCitySlug }) {
   const [doctors, locations] = await Promise.all([listPublicDoctors(), listPublicLocations().catch(() => [])]);
-  const { byCity, availableCities } = groupDoctorsByCity(doctors, locations);
-  const branches = city ? byCity[city] : undefined;
+  const directory = groupDoctorsByCity(doctors, locations);
+  const branches = city ? directory.byCity[city] : undefined;
   const cityDoctors = branches ? doctors.filter(doctor => branches.has(doctor.id)) : doctors;
   const branchIds = new Set(branches && [...branches.values()].flat().map(branch => branch.id));
   const [singleBranch] = branchIds;
@@ -37,7 +37,7 @@ export async function DoctorDirectoryPage({ city }: { city?: DoctorDirectoryCity
       <DoctorsDirectory
         initialDoctors={cityDoctors}
         city={city}
-        availableCities={availableCities}
+        cityOptions={getDoctorCityOptions(doctors, directory)}
         cityBranches={branches ? Object.fromEntries(branches) : undefined}
         catalogSpecialties={city ? getPublicDoctorCategories(doctors) : undefined}
       />

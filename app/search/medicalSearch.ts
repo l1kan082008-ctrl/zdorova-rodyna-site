@@ -67,13 +67,75 @@ const searchAliases: Record<string, string[]> = {
   резонансная: ["резонансна"],
 };
 
-const exactPhraseAliases: Record<string, string[]> = {
+// A package can mention a test in its ingredients. Rank the requested study
+// ahead of those mentions before the catalogue's price tie-breaker runs.
+type SearchPhrase = { aliases: string[]; rank?: (title: string) => number };
+
+function rankSugar(title: string, includeUrine = false) {
+  if (/сечі|сеча|урині/u.test(title)) return includeUrine ? 550 : 0;
+  if (!title.startsWith("глюкоза")) return 500;
+  return /\+|толерант/u.test(title) ? 600 : 700;
+}
+const sugar: SearchPhrase = { aliases: ["глюкоза", "цукор"], rank: title => rankSugar(title, true) };
+const bloodSugar: SearchPhrase = { aliases: sugar.aliases, rank: rankSugar };
+const urineSugar: SearchPhrase = { aliases: sugar.aliases, rank: title => /сечі|сеча|урині/u.test(title) ? 700 : 0 };
+const thyroidMarkers = [
+  ["ттг", "тиреотропний", "tsh"],
+  ["т3", "трийодтиронін", "t3", "ft3"],
+  ["т4", "тироксин", "t4", "ft4"],
+];
+const thyroidHormones = {
+  aliases: thyroidMarkers.flat(),
+  rank(title) {
+    if (/^(?:тиреотроп|ттг|tsh)/u.test(title)) return 700;
+    if (/^(?:[фf]?[тt][34]|тироксин|тр[иі]иодтиронін)/u.test(title)) return 650;
+    // Include thyroid panels, but not antibody-only tests or unrelated bundles containing TSH.
+    return /щитоподібн|щитовидн/u.test(title) && !/^антитіл/u.test(title) ? 500 : 0;
+  },
+} satisfies SearchPhrase;
+const abdominalUltrasound: SearchPhrase = {
+  aliases: ["узд черевної порожнини", "узд очп"],
+  rank: title => /\+|навантаження|еластограф/u.test(title) ? 500 : 700,
+};
+const spineMri: SearchPhrase = {
+  aliases: ["мрт хребта", "мрт хребет"],
+  rank(title) {
+    if (/скринінг|сколіоз|ангіограф|\+/u.test(title)) return 500;
+    return /відділів/u.test(title) ? 600 : 700;
+  },
+};
+const spineMriPlain = { ...spineMri, aliases: ["мрт хребта без контрасту", "мрт хребта без контрастування"] };
+const spineMriContrast = { ...spineMri, aliases: ["мрт хребта з контрастом", "мрт хребта з контрастуванням"] };
+
+const exactPhraseAliases: Record<string, string[] | SearchPhrase> = {
   зак: ["загальний розгорнутий аналіз крові"],
   "общий анализ крови": ["загальний розгорнутий аналіз крові"],
   "загальний аналіз крові": ["загальний розгорнутий аналіз крові"],
-  "сахар в крови": ["глюкоза"],
-  "цукор в крові": ["глюкоза"],
-  "цукор у крові": ["глюкоза"],
+  цукор: sugar,
+  сахар: sugar,
+  "аналіз на цукор": sugar,
+  "анализ на сахар": sugar,
+  "аналіз крові на цукор": bloodSugar,
+  "анализ крови на сахар": bloodSugar,
+  "кров на цукор": bloodSugar,
+  "кровь на сахар": bloodSugar,
+  "сахар в крови": bloodSugar,
+  "цукор в крові": bloodSugar,
+  "цукор у крові": bloodSugar,
+  "цукор в сечі": urineSugar,
+  "цукор у сечі": urineSugar,
+  "сахар в моче": urineSugar,
+  "гормони щитовидки": thyroidHormones,
+  "гормони щитовидної залози": thyroidHormones,
+  "гормони щитоподібної залози": thyroidHormones,
+  "мрт спини": spineMri,
+  "мрт спини без контрасту": spineMriPlain,
+  "мрт спини без контрастування": spineMriPlain,
+  "мрт спини з контрастом": spineMriContrast,
+  "мрт спини з контрастуванням": spineMriContrast,
+  "узд живота": abdominalUltrasound,
+  "узи живота": abdominalUltrasound,
+  "узд живіт": abdominalUltrasound,
   "узи щитовидки": ["узд щитоподібної"],
   "узд щитовидки": ["узд щитоподібної"],
   "узи сердца": ["узд серця", "ехо"],
@@ -94,21 +156,45 @@ export const normalizeMedicalSearch = memoizeSearchText((value: string) =>
     .replace(/ан[\s–—-]*г[\s–—-]*[еиі][\s–—-]*о[\s–—-]*граф[иі][яюиії]/gu, "ангіографія")
     .replace(/(^|\s)ан[\s–—-]*г[еиі](?:[\s–—-]*о)?(?=$|\s)/gu, "$1ангіограф")
     .replace(/[–—-]/g, " ")
+    .replace(/(^|\s)(?:із|зі|с|со)\s+(?=контраст)/gu, "$1з ")
     .replace(/\s+/g, " ")
     .trim());
 
 const tokenize = memoizeSearchText((value: string): string[] =>
   Array.from(normalizeMedicalSearch(value).match(/[\p{L}\p{N}]+/gu) ?? []));
 
-const phraseAlternatives = memoizeSearchText((query: string) => {
-  const words = tokenize(query);
+const normalizedThyroidMarkers = thyroidMarkers.map(group => group.map(normalizeMedicalSearch));
+
+const phraseAlternatives = memoizeSearchText<SearchPhrase | undefined>((query) => {
+  // Allow a thyroid panel query to be narrowed by one or more named tests.
+  // Do not discard those qualifiers when matching any other medical phrase.
+  const markers: string[][] = [];
+  const words = tokenize(query).filter(word => {
+    const group = normalizedThyroidMarkers.find(aliases => aliases.includes(word));
+    if (!group) return true;
+    markers.push(word === "ft3" || word === "ft4" ? [word] : group);
+    return false;
+  });
   const entry = Object.entries(exactPhraseAliases).find(([phrase]) => {
     const candidates = tokenize(phrase);
     return candidates.length === words.length && candidates.every((word, index) =>
-      word === words[index] || (word.length >= 4 && editDistance(word, words[index]) <= 1),
+      word === words[index] || (word.length >= 4 && Math.abs(word.length - words[index].length) <= 1 &&
+        editDistance(word, words[index]) <= 1),
     );
   });
-  return entry?.[1] ?? [];
+  const rule = entry?.[1];
+  if (markers.length) {
+    if (rule !== thyroidHormones) return undefined;
+    return {
+      aliases: markers.flat(),
+      rank(title) {
+        const tokens = tokenize(title);
+        return markers.every(group => group.some(token => tokens.includes(token)))
+          ? thyroidHormones.rank(title) : 0;
+      },
+    };
+  }
+  return Array.isArray(rule) ? { aliases: rule } : rule;
 }, 256);
 
 const fixKeyboardLayout = (value: string) =>
@@ -208,7 +294,7 @@ const scoreWord = (
 export const medicalHighlightParts = (text: string, query: string) => {
   const normalized = normalizeMedicalSearch(query);
   const words = tokenize(normalized);
-  const aliases = phraseAlternatives(normalized);
+  const aliases = phraseAlternatives(normalized)?.aliases ?? [];
   const alternatives = [...words.flatMap(queryAlternatives), ...aliases.flatMap(tokenize)];
   return text.split(/([\p{L}\p{N}’']+)/u).map((part) => ({
     text: part,
@@ -230,19 +316,18 @@ export const scoreMedicalSearch = (
   const searchableWords = tokenize(searchable);
   const titleWords = tokenize(normalizedTitle);
   if (normalizedTitle === normalizedQuery) return 10000;
-  const phraseAliases = phraseAlternatives(normalizedQuery);
+  const phrase = phraseAlternatives(normalizedQuery);
 
-  if (phraseAliases.length) {
-    const matchedPhrase = phraseAliases.find((alias) =>
+  if (phrase) {
+    const matchedPhrase = phrase.aliases.find((alias) =>
       (` ${searchable} `).includes(` ${normalizeMedicalSearch(alias)} `) ||
       tokenize(alias).every((word) => searchableWords.includes(word)),
     );
 
-    if (matchedPhrase) return normalizedTitle.includes(normalizeMedicalSearch(matchedPhrase))
-      ? 600
-      : 500;
     // Recognized medical phrases must not fall back to unrelated partial matches.
-    return 0;
+    if (!matchedPhrase) return 0;
+    return phrase.rank?.(normalizedTitle) ??
+      (normalizedTitle.includes(normalizeMedicalSearch(matchedPhrase)) ? 600 : 500);
   }
 
   let totalScore = 0;

@@ -59,7 +59,9 @@ export async function POST(request: Request) {
       });
     }
 
-    const payload = payloadRecord(await readBoundedJson(request, 16 * 1024));
+    // A full basket of study IDs and CITO flags can exceed 16 KiB even
+    // without names. Keep the individual patient field limits unchanged.
+    const payload = payloadRecord(await readBoundedJson(request, 32 * 1024));
     if (!payload) return jsonError("Некоректні дані заявки.", 400);
 
     let patientName = readText(payload.name, 100);
@@ -100,6 +102,9 @@ export async function POST(request: Request) {
       return jsonError("Перевірте номер телефону.", 400);
     }
     if (!service) return jsonError("Оберіть послугу.", 400);
+    if (payload.comment != null && (typeof payload.comment !== "string" || payload.comment.trim().length > 1200)) {
+      return jsonError("Скоротіть коментар до заявки.", 400);
+    }
     if (service === screeningServiceName && source !== "screening-40") {
       return jsonError("Подайте заявку через форму програми «Скринінг здоров’я 40+».", 400);
     }
@@ -156,9 +161,20 @@ export async function POST(request: Request) {
       return jsonError("Текст має пошкоджене кодування.", 400);
     }
 
-    comment = await applyImagingBookingPrice({
-      source, service, doctor, comment, priceItemId: payload.priceItemId,
-    });
+    if (payload.calculator !== undefined) {
+      const order = payloadRecord(payload.calculator);
+      if (!order || source !== "contacts" || doctor || payload.priceItemId !== undefined) {
+        return jsonError("Некоректні дані калькулятора.", 400);
+      }
+      const { resolveCalculatorBooking } = await import("@/lib/calculatorBooking");
+      const result = await resolveCalculatorBooking(order, service, comment);
+      if ("error" in result) return jsonError(result.error, result.status);
+      comment = result.comment;
+    } else {
+      comment = await applyImagingBookingPrice({
+        source, service, doctor, comment, priceItemId: payload.priceItemId,
+      });
+    }
 
     const { id, reference } = await createBooking({
       patientName,

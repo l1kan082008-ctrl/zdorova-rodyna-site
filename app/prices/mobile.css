@@ -2,24 +2,43 @@
   .price-catalog-shell { scroll-margin-top: 104px; }
 }
 
-@media (min-width: 721px) {
-  .price-search-row > label:only-child { grid-column: 1 / -1; }
+.price-search-row > label:only-child { grid-column: 1 / -1; }
+.price-cito-filter-copy .price-cito-short { display: none; }
+.price-cito-filter.is-active .price-cito-filter-copy strong::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 11px;
+  margin-left: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
 }
 
 @media (max-width: 720px) {
   .price-catalog-shell {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "search search" "categories categories" "cito cito";
+    --price-search-top: calc(88px + 8px);
+    --price-search-gap: 12px;
+    --directory-search-height: 52px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "search" "categories";
     gap: 12px;
   }
-  .price-catalog-shell:not(:has(.price-cito-filter)) {
-    grid-template-areas: "search search" "categories categories";
-  }
-  .price-catalog-shell .price-table-panel,
-  .price-table-panel .price-search-row { display: contents; }
+  .price-catalog-shell .price-table-panel { display: contents; }
   .price-table-panel > * { grid-column: 1 / -1; }
-  .price-search-row > label { grid-area: search; min-width: 0; }
-  .price-search-row input { height: 52px; }
+  .price-table-panel .price-search-row {
+    grid-area: search;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    margin: 0;
+    min-width: 0;
+  }
+  .price-search-row > label { min-width: 0; }
+  .price-search-row label::before { left: 16px; }
+  .price-search-row label::after { left: 32px; }
+  .price-search-row label input { min-width: 0; padding-inline: 45px 10px; }
+  .price-search-row label input:not(:placeholder-shown) { padding-right: 48px; }
+  .price-search-row .price-search-clear { right: 6px; }
   .price-catalog-shell .price-category-panel {
     padding: 0;
     border-radius: 14px;
@@ -36,27 +55,45 @@
   .price-category-mobile-toggle > .price-category-symbol,
   .price-category-mobile-toggle small { display: none; }
   .price-category-mobile-toggle strong { white-space: normal; line-height: 1.4; }
-  .price-category-panel .price-category-tabs.is-open {
+  .price-category-panel .price-category-tabs {
+    display: grid;
+    max-height: 0;
     margin: 0;
-    padding: 8px;
-    border-top: 1px solid #d5e4e2;
+    padding: 0 8px;
+    border-top: 0 solid #d5e4e2;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .price-category-panel .price-category-tabs.is-open {
     max-height: 320px;
+    padding-block: 8px;
+    border-top-width: 1px;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .price-category-panel .price-category-tabs {
+      transition: max-height 260ms ease, padding-block 260ms ease, opacity 200ms ease, visibility 260ms;
+    }
   }
   .price-category-tabs button { min-height: 48px; }
   .price-search-row .price-cito-filter {
-    grid-area: cito;
-    justify-self: end;
     display: flex;
-    width: auto;
+    justify-content: center;
+    width: 74px;
     min-width: 0;
     min-height: 44px;
     padding: 8px 12px;
-    border-radius: 12px;
+    border-radius: 999px;
     box-shadow: none;
   }
   .price-cito-filter-icon,
   .price-cito-filter-count,
+  .price-cito-filter-copy strong:first-child,
   .price-cito-filter-copy small { display: none; }
+  .price-cito-filter-copy .price-cito-short { display: block; }
   .price-cito-filter-copy strong { font-size: 12px; white-space: nowrap; }
   .medical-price-table { gap: 12px; }
   .medical-price-group-head {

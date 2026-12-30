@@ -3,12 +3,13 @@
 import { findPublicDoctorCategory, getPublicDoctorCategories, matchesPublicDoctorCategory, publicDoctorSpecialtyKey } from "@/lib/publicDoctorSpecialties";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { redirect, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { canOptimizeImage, resolveImageSource } from "@/lib/imageSource";
 import { doctorBookingHref, getDoctorPhoneBooking, getPublicDoctorBranches } from "@/lib/doctorBranches";
 import { doctorDirectoryCities, doctorDirectoryPath, type DoctorDirectoryCitySlug } from "@/lib/doctorDirectoryCities";
+import type { getDoctorCityOptions } from "./doctorCityDirectory";
 import { screeningDoctorIds, screeningServiceName } from "@/lib/screening40";
 import "./portraits.css";
 import screeningStyles from "./screening-actions.module.css";
@@ -52,6 +53,19 @@ const formatDoctorBranch = (branch: string) => {
   return value;
 };
 
+const addressKey = (address: string) => address.toLocaleLowerCase("uk")
+  .replace(/(^|\s)вул(?:\.|иця\s)/gu, "$1")
+  .replace(/[^\p{L}\p{N}]/gu, "");
+
+function matchesBranch(address: string, key: string) {
+  if (!key) return false;
+  // The public address can include an earlier street name between the current
+  // one and the building number, e.g. «Стельмаха (Курчатова), 18-М».
+  return address.split("\n").some(line =>
+    addressKey(line).includes(key) || addressKey(line.replace(/\([^)]*\)/gu, "")).includes(key),
+  );
+}
+
 type MobileDoctorView = "double" | "quad";
 
 const radiologyDoctorOrder = new Map(
@@ -80,16 +94,27 @@ const directoryUrl = (city: DoctorDirectoryCitySlug | undefined, nextSpecialty: 
   return `${doctorDirectoryPath(city)}${params.size ? `?${params}` : ""}`;
 };
 
+function directoryServiceLink(specialty: string, city?: DoctorDirectoryCitySlug) {
+  if (specialty === "group:cardiology" && (!city || city === "rivne")) {
+    return { href: "/services/cardiology#cardiology-services", label: "Ціни та запис", ariaLabel: "Ціни та запис до кардіолога" };
+  }
+  if (specialty === "group:ultrasound" && (!city || city === "rivne" || city === "zviahel")) {
+    return city === "zviahel"
+      ? { href: "/services/ultrasound#ultrasound-location-zviahel-shevchenka-41-1", label: "УЗД у Звягелі" }
+      : { href: "/services/ultrasound#ultrasound-prices", label: "Ціни на УЗД" };
+  }
+}
+
 export function DoctorsDirectory({
   initialDoctors,
   city,
-  availableCities = [],
+  cityOptions = [],
   cityBranches,
   catalogSpecialties,
 }: {
   initialDoctors: Doctor[];
   city?: DoctorDirectoryCitySlug;
-  availableCities?: DoctorDirectoryCitySlug[];
+  cityOptions?: ReturnType<typeof getDoctorCityOptions>;
   cityBranches?: Record<string, { id: string; fullAddress: string }[]>;
   catalogSpecialties?: ReturnType<typeof getPublicDoctorCategories>;
 }) {
@@ -197,27 +222,38 @@ export function DoctorsDirectory({
       doctors.some(doctor => matchesPublicDoctorCategory(doctor.specialty, group)))
     : groupedSpecialties, [city, doctors, groupedSpecialties, specialty]);
 
-  const filteredDoctors = useMemo(() => {
+  const { visibleDoctors, availableCities } = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("uk");
-
-    const matchingDoctors = doctors.filter((doctor) => {
-      const address = city ? cityBranches?.[doctor.id]?.map(branch => branch.fullAddress).join(" ") : doctor.branch;
-      const matchesQuery =
-        !normalized ||
-        `${doctor.name} ${doctor.specialty} ${address ?? ""}`
-          .toLocaleLowerCase("uk")
-          .includes(normalized);
-      const selectedGroup = groupedSpecialties.find(
-        (group) => group.value === specialty,
-      );
-      const matchesSpecialty =
-        specialty === "all" ||
-        doctor.specialty === specialty ||
-        Boolean(
-          selectedGroup && matchesPublicDoctorCategory(doctor.specialty, selectedGroup),
-        );
-
-      return matchesQuery && matchesSpecialty;
+    const addressQuery = addressKey(normalized);
+    const selectedGroup = groupedSpecialties.find(group => group.value === specialty);
+    const matchesFilters = (doctor: Pick<Doctor, "name" | "specialty" | "branch">, address = doctor.branch) => {
+      if (normalized) {
+        return `${doctor.name} ${doctor.specialty}`.toLocaleLowerCase("uk").includes(normalized) ||
+          matchesBranch(address, addressQuery);
+      }
+      return specialty === "all" || doctor.specialty === specialty ||
+        Boolean(selectedGroup && matchesPublicDoctorCategory(doctor.specialty, selectedGroup));
+    };
+    // Use the same confirmed reception addresses for both the city picker
+    // and cards, including doctors with a short address or multiple cities.
+    const matchesById = new Map<string, boolean>();
+    const availableCities: DoctorDirectoryCitySlug[] = [];
+    for (const option of cityOptions) {
+      let hasMatches = false;
+      for (const doctor of option.doctors) {
+        const matches = matchesFilters(doctor);
+        if (matches) hasMatches = true;
+        if (!city || city === option.slug) {
+          matchesById.set(doctor.id, matches || !!matchesById.get(doctor.id));
+        }
+      }
+      if (hasMatches) availableCities.push(option.slug);
+    }
+    const matchingDoctors = doctors.filter(doctor => {
+      const indexed = matchesById.get(doctor.id);
+      if (indexed !== undefined) return indexed;
+      const addresses = city ? cityBranches?.[doctor.id]?.map(branch => branch.fullAddress) : getPublicDoctorBranches(doctor);
+      return matchesFilters(doctor, addresses?.join("\n") ?? "");
     });
 
     if (specialty === "group:radiology") {
@@ -237,10 +273,8 @@ export function DoctorsDirectory({
       }
     }
 
-    return matchingDoctors;
-  }, [doctors, query, specialty, groupedSpecialties, city, cityBranches]);
-
-  const visibleDoctors = filteredDoctors;
+    return { visibleDoctors: matchingDoctors, availableCities };
+  }, [doctors, query, specialty, groupedSpecialties, city, cityBranches, cityOptions]);
 
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
@@ -260,9 +294,15 @@ export function DoctorsDirectory({
     picker.querySelector("summary")?.focus({ preventScroll: true });
   };
 
-  const showUltrasoundLink = specialty === "group:ultrasound" && (!city || city === "rivne" || city === "zviahel");
+  // Old bookmarks can still combine a city with an unavailable specialty.
+  if (city && cityOptions.length && specialty !== "all" && !visibleDoctors.length) {
+    redirect(directoryUrl(undefined, specialty, ""));
+  }
+
+  const serviceLink = directoryServiceLink(specialty, city);
+  const onlyCity = !city && availableCities.length === 1 ? availableCities[0] : undefined;
   const directoryControls = (
-    <div className={showUltrasoundLink ? cityStyles.ultrasoundControls : undefined}>
+    <div className={serviceLink ? cityStyles.serviceControls : undefined}>
       <div className={cityStyles.toolbar}>
         <div className={cityStyles.search}>
           <label htmlFor="doctor-search">
@@ -298,7 +338,13 @@ export function DoctorsDirectory({
             ))}
           </select>
         </label>
-        {availableCities.length > 0 && (
+        {onlyCity ? (
+          <nav className={cityStyles.picker} aria-label="Місто прийому">
+            <Link href={directoryUrl(onlyCity, specialty, query)} className={cityStyles.singleCity}>
+              {doctorDirectoryCities[onlyCity]}
+            </Link>
+          </nav>
+        ) : (city || availableCities.length > 0) && (
           <nav className={cityStyles.picker} aria-label="Місто прийому">
             <details
               ref={cityPickerRef}
@@ -333,17 +379,18 @@ export function DoctorsDirectory({
         )}
       </div>
 
-      {showUltrasoundLink && (
+      {serviceLink && (
         <Link
-          className={`outline-button ${cityStyles.ultrasoundLink}`}
-          href={city === "zviahel" ? "/services/ultrasound#ultrasound-location-zviahel-shevchenka-41-1" : "/services/ultrasound#ultrasound-prices"}
+          className={`outline-button ${cityStyles.serviceLink}`}
+          href={serviceLink.href}
+          aria-label={serviceLink.ariaLabel}
         >
-          {city === "zviahel" ? "УЗД у Звягелі" : "Ціни на УЗД"} <span aria-hidden="true">→</span>
+          {serviceLink.label} <span aria-hidden="true">→</span>
         </Link>
       )}
 
       <div className="doctor-mobile-view-picker" aria-label="Кількість карток лікарів на екрані">
-        {!showUltrasoundLink && <span>Вигляд</span>}
+        {!serviceLink && <span>Вигляд</span>}
         <div role="group" aria-label="Оберіть щільність карток">
           {(
             [
@@ -372,11 +419,6 @@ export function DoctorsDirectory({
   return (
     <section className="doctors-directory-section" aria-label="Каталог лікарів">
       {directoryControls}
-      {specialty === "group:cardiology" && (!city || city === "rivne") && (
-        <Link href="/services/cardiology" className={cityStyles.serviceLink}>
-          Консультація кардіолога у Рівному — вартість та запис
-        </Link>
-      )}
 
       {visibleDoctors.length ? (
         <div className={`doctors-directory doctors-directory-v2 is-mobile-view-${mobileView}`}>

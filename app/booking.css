@@ -320,6 +320,112 @@ html.quick-booking-open, html.quick-booking-open body { overflow: hidden !import
   .quick-booking__comment summary::after { content: "+"; font-size: 22px; font-weight: 400; margin-right: 2px; }
   .quick-booking__comment[open] summary::after { content: "−"; }
 }
+@media (max-width: 360px) {
+  .quick-booking:has(#quick-lab-addon) .book-button { padding-inline: 12px; gap: 10px; }
+}
+/* The calculator keeps its original backdrop and width for the contact step. */
+.quick-booking.calculator-booking {
+  --dialog-padding: 16px 40px 36px;
+  width: min(620px, 100%);
+  max-height: calc(100dvh - 48px);
+}
+.calculator-booking .calculator-booking__back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  flex: none;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0 0 4px;
+  border: 0;
+  background: none;
+  color: var(--teal);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.calculator-booking .calculator-booking__back:hover { color: var(--ink); }
+.calculator-booking .calculator-booking__notice {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.calculator-booking .quick-booking__body > p { margin-bottom: 16px; }
+.calculator-booking__summary {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 16px 20px;
+  background: var(--surface-neutral);
+  border-radius: 16px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.calculator-booking__summary ul { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.calculator-booking__summary li, .calculator-booking__total {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.calculator-booking__summary li > span:only-child { grid-column: 1 / -1; }
+.calculator-booking__summary strong { white-space: nowrap; font-weight: 650; font-variant-numeric: tabular-nums; }
+.calculator-booking__summary b { color: var(--teal); font-size: 12px; }
+.calculator-booking__summary summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-block: -10px;
+  color: var(--teal);
+  font-weight: 650;
+  cursor: pointer;
+}
+.calculator-booking__summary summary::-webkit-details-marker { display: none; }
+.calculator-booking__summary summary::after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: var(--disclosure-chevron) no-repeat center;
+}
+.calculator-booking__summary details[open] summary::after { transform: rotate(180deg); }
+.calculator-booking__summary details ul { margin-top: 12px; }
+.calculator-booking__total {
+  align-items: center;
+  border-top: 1px solid var(--public-card-border);
+  padding-top: 12px;
+}
+.calculator-booking__total span { color: #526b70; font-size: 13px; }
+.calculator-booking__total strong { font-size: 22px; line-height: 1.2; letter-spacing: -.03em; }
+.calculator-booking .quick-booking__comment { margin-block: -8px; }
+.calculator-booking .quick-booking__comment[open] { margin-bottom: 0; }
+@media (max-width: 760px) {
+  body .quick-booking.calculator-booking {
+    --dialog-padding: 24px 18px;
+    width: auto;
+    max-width: 620px;
+    inset-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  }
+  body .quick-booking.calculator-booking:has(form) { margin-bottom: 0; }
+  .calculator-booking .calculator-booking__back { margin: 8px 0 0 var(--booking-inset); }
+  body .quick-booking.calculator-booking > h2 { margin: 0 var(--booking-inset) 8px; }
+  .calculator-booking .quick-booking__body > p { margin-bottom: 12px; }
+  .calculator-booking__summary { padding: 12px 14px; gap: 10px; border-radius: 12px; font-size: 13px; }
+  .calculator-booking__total { padding-top: 10px; }
+  .calculator-booking__total strong { font-size: 19px; }
+  .calculator-booking .quick-booking__body { padding-bottom: 0; }
+  .calculator-booking .quick-booking__comment { margin-block: -4px; }
+  .calculator-booking[data-keyboard] > h2 { display: none; }
+  .calculator-booking[data-keyboard] .calculator-booking__back { margin-bottom: 4px; }
+}
+@media (max-width: 360px) {
+  .calculator-booking .book-button { padding-inline: 12px; gap: 10px; }
+}
 /* Booking forms start directly with their functional title. */
 .quick-booking > h2 { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .quick-booking *, .contacts-page--compact .branch-navigator-actions * { transition: none; scroll-behavior: auto; } }

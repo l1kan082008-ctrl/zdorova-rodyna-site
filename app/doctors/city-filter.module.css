@@ -1,59 +1,49 @@
-.serviceLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-bottom: 12px;
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.ultrasoundControls {
+.serviceControls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   margin-bottom: 24px;
 }
 
-.ultrasoundControls .toolbar {
+.serviceControls .toolbar {
   margin-bottom: 0;
 }
 
-.ultrasoundControls .ultrasoundLink {
+.serviceControls .serviceLink {
   white-space: nowrap;
   text-decoration: none;
 }
 
 @media (min-width: 721px) and (max-width: 900px) {
-  .ultrasoundControls .toolbar {
+  .serviceControls .toolbar {
     --field-padding: 10px;
     grid-template-columns: minmax(0, 1fr) 150px;
   }
 }
 
 @media (max-width: 720px) {
-  .ultrasoundControls {
+  .serviceControls {
     grid-template-columns: minmax(0, 1fr) min(46%, 148px);
     align-items: center;
     margin-bottom: 16px;
   }
 
-  .ultrasoundControls .toolbar {
+  .serviceControls .toolbar {
     grid-column: 1 / -1;
   }
 
-  .ultrasoundControls .ultrasoundLink {
+  .serviceControls .serviceLink {
     justify-self: start;
     width: fit-content;
     gap: 6px;
     padding-inline: clamp(10px, 4vw, 18px);
   }
 
-  .ultrasoundControls :global(.doctor-mobile-view-picker) {
+  .serviceControls :global(.doctor-mobile-view-picker) {
     margin: 0;
   }
 
-  .ultrasoundControls :global(.doctor-mobile-view-picker) button {
+  .serviceControls :global(.doctor-mobile-view-picker) button {
     padding-inline: 6px;
   }
 }
@@ -91,6 +81,7 @@
 
 .toolbar input,
 .toolbar select,
+.singleCity,
 .trigger {
   box-sizing: border-box;
   height: 50px;
@@ -134,13 +125,21 @@
   position: relative;
 }
 
+.singleCity,
 .trigger {
   display: flex;
   align-items: center;
   gap: 10px;
   padding-inline: var(--field-padding);
+  text-decoration: none;
   list-style: none;
   cursor: pointer;
+}
+
+.singleCity:hover,
+.singleCity:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .trigger::-webkit-details-marker {
@@ -236,6 +235,7 @@
 
   .toolbar input,
   .toolbar select,
+  .singleCity,
   .trigger {
     height: 44px;
   }
@@ -250,6 +250,7 @@
   }
 
   .toolbar select,
+  .singleCity,
   .trigger,
   .shortHint {
     font-size: 14px;

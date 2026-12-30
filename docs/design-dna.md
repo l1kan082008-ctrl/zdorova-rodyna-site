@@ -50,7 +50,7 @@ Warm, trustworthy and precise medical care. The public site feels calm and human
 - Interactive overlays share `--overlay-blur: 24px` on a transparent background without tint, edge gradients or backdrop fade (owner preference, 2026-09-18). Do not stack content blur with backdrop blur. Decorative photo filters remain independent.
 
 - State transitions last 150–220 ms and animate opacity/transform only where possible.
-- On desktop (above 1080 px), booking and callback forms fade in while the blur increases from 0 to 24 px over the same 200 ms ease-out interval. The panels stay centered at full size and close immediately. Both include any after-hours notice in the first frame. Other dialogs and mobile forms retain the 300 ms ease entrance with .975–1 scale and a 16 px upward reveal. Reduced motion shows the final panel and blur immediately.
+- On desktop (above 1080 px), booking, callback and calculator dialogs fade in while the blur increases from 0 to 24 px over the same 200 ms ease-out interval. The panels stay centered at full size and close immediately. Booking and callback forms include any after-hours notice in the first frame. Other dialogs and mobile forms retain the 300 ms ease entrance with .975–1 scale and a 16 px upward reveal. Reduced motion shows the final panel and blur immediately.
 - Focus-visible rings are always present; controls retain semantic labels and keyboard behavior.
 - Destructive actions require confirmation.
 - Loading disables repeated submission and communicates progress.
@@ -110,7 +110,13 @@ At <=1080px, public floating dialogs and navigation blur the normal-flow main el
 
 Mobile booking cards use the existing neutral border without an outer shadow: a tall fixed card would cast that shadow across Safari's toolbar boundary. Booking grid tracks and native selects have explicit inline-size constraints; branch options use city + branch name while the full address remains readable below at every viewport size.
 
-The selected-price summary is a solid brand-teal floating bar, matching the selected “Додано” buttons: a separate service count, prominent white total and an orange “Калькулятор →” action. It retains a 48px mobile tap target, safe-area bottom clearance and space after the catalog; it uses no backdrop filter or duplicate count badge.
+Keep price search and CITO visible while browsing the catalogue. On phones the 52px search field and a compact CITO button stay below the header. Fade scrolling content at the toolbar edges to preserve the shadows of adjacent cards. A new query from deep in the list brings the first results into view.
+
+The selected-price summary uses a solid brand-teal floating bar with “Обрано 3 послуги”, a prominent white total and an orange “Переглянути” action. Stack count and total below 560px. It retains a 48px mobile tap target, safe-area bottom clearance and space after the catalog. Render it in a body portal so it stays fixed to the viewport when the mobile background blurs. Keep the header in flow and lock viewport scrolling while the calculator is open.
+
+Price categories, inline study lists and the mobile category menu expand and collapse over 260ms with a 200ms fade. Keep the bottom toggle in place when a long list closes. Collapsed rows are inert. Respect reduced motion by switching states immediately.
+
+The calculator uses one overlay for editing the selection, entering contact details and confirming receipt. Show the selected services and estimated total with any CITO surcharge. Collapse lists longer than two items. Lab-only selections use the inquiry form. The back action retains the draft in memory until dismissal and asks for fresh consent. Keep the primary button visible while the form body scrolls on mobile.
 
 CT/MRI body-area navigation uses compact three-column cards (196px minimum height, 14px gaps) with natural content growth; tablet retains two columns and mobile one column at 176px minimum. Keep the artwork, readable descriptions and full-card links; never duplicate a tall minimum height on the inner content.
 

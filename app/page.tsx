@@ -1,6 +1,5 @@
 import { isInformationOnlyLocation } from "../lib/locationPolicy";
-import { getSiteSettings } from "./api/settings/settingsStore";
-import { sitePhoneHref } from "@/lib/siteSettings";
+import { labAddonService } from "@/lib/bookingRequest";
 import { doctorBookingHref, getPublicDoctorBranches } from "@/lib/doctorBranches";
 import { priceSearchIdentity } from "./prices/deduplicateSearch";
 import { ANALYSIS_CATEGORIES } from "./prices/analysisCategories";
@@ -68,13 +67,7 @@ const advantages = [
   },
 ];
 
-const quickItems = (phone: string) => [
-  {
-    icon: "calendar",
-    title: "Зручний запис",
-    text: `Телефоном ${phone}`,
-    href: sitePhoneHref(phone),
-  },
+const quickItems = [
   {
     icon: "home",
     title: "Аналізи вдома",
@@ -82,10 +75,10 @@ const quickItems = (phone: string) => [
     href: "/contacts?service=Аналізи%20вдома#booking",
   },
   {
-    icon: "document",
-    title: "Результати дистанційно",
-    text: "Електронною поштою, Viber або Telegram",
-    href: "/patients#results",
+    icon: "lab",
+    title: labAddonService,
+    text: "Зберігаємо біоматеріал до 30 днів. Якщо його достатньо, аналізи можна дозамовити дистанційно без повторного візиту.",
+    href: `/contacts?service=${encodeURIComponent(labAddonService)}#booking`,
   },
   {
     icon: "headset",
@@ -234,25 +227,11 @@ function LineIcon({ type }: { type: string }) {
             <path d="M14 34h16M39 29h16" />
           </>
         );
-      case "calendar":
-        return (
-          <>
-            <rect x="8" y="12" width="48" height="44" rx="6" />
-            <path d="M8 25h48M20 7v10M44 7v10M19 35h3M31 35h3M43 35h3M19 45h3M31 45h3M43 45h3" />
-          </>
-        );
       case "home":
         return (
           <>
             <path d="m7 29 25-21 25 21M13 24v32h38V24" />
             <path d="M25 56V37h14v19" />
-          </>
-        );
-      case "document":
-        return (
-          <>
-            <path d="M15 7h25l10 10v40H15V7Z" />
-            <path d="M40 7v11h10M23 30h19M23 39h19M23 48h11" />
           </>
         );
       case "headset":
@@ -297,7 +276,6 @@ function LineIcon({ type }: { type: string }) {
 }
 
 export default async function Home() {
-  const settings = await getSiteSettings();
   const [priceDirections, doctors, priceItems, managedServices, showcaseOrder] = await Promise.all([
     getPopularPriceDirections(),
     listDoctors(),
@@ -521,16 +499,16 @@ export default async function Home() {
       </section>
 
       <section className="quick-strip" aria-label="Зручності для пацієнтів">
-        {quickItems(settings.phone).map((item) => (
+        {quickItems.map((item) => (
           <article key={item.title}>
             <Link className="home-quick-action" href={item.href}>
-            <span className="quick-icon" aria-hidden="true">
-              <LineIcon type={item.icon} />
-            </span>
-            <div>
-              <h2>{item.title}</h2>
-              <p>{item.text}</p>
-            </div>
+              <span className="quick-icon" aria-hidden="true">
+                <LineIcon type={item.icon} />
+              </span>
+              <div>
+                <h2>{item.title}</h2>
+                <p>{item.text}</p>
+              </div>
             </Link>
           </article>
         ))}

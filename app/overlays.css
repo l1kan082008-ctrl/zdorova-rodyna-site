@@ -392,14 +392,48 @@ body :is(.page-hero h1, .contacts-intro h1) {
 }
 /* Reserve room for selected studies instead of compressing navigation labels. */
 @media (min-width: 1081px) {
-  .site-header:has(.header-selection) { grid-template-columns: 200px minmax(0, 1fr) max-content; gap: 12px; }
-  .site-header:has(.header-selection) .logo { width: 200px; }
-  .site-header:has(.header-selection) .logo img { width: 100%; height: auto; }
-  .site-header:has(.header-selection) .main-nav { gap: 12px; font-size: 14px; }
-  .site-header:has(.header-selection) .main-nav > a,
-  .site-header:has(.header-selection) .main-nav-group { flex-shrink: 0; }
-  .site-header:has(.header-selection) .header-selection-label { display: none; }
-  .site-header:has(.header-selection) .header-book { padding-inline: 12px; font-size: 12px; }
+  .site-header[data-has-selection] {
+    --cart-logo-width: 200px;
+    grid-template-columns: var(--cart-logo-width) minmax(0, 1fr) max-content;
+    gap: 12px;
+  }
+  .site-header[data-has-selection] .logo { width: var(--cart-logo-width); }
+  .site-header[data-has-selection] .logo img { width: 100%; height: auto; }
+  .site-header[data-has-selection] .main-nav { gap: 12px; }
+  .site-header[data-has-selection] .main-nav > a,
+  .site-header[data-has-selection] .main-nav-group { flex-shrink: 0; }
+  .header-selection { width: max-content; }
+  .header-selection-label { display: none; }
+  .site-header[data-has-selection] .header-book { padding-inline: 12px; font-size: 12px; }
+}
+
+@media (min-width: 1081px) and (max-width: 1200px) {
+  .site-header.inner-header[data-has-selection] { --cart-logo-width: 176px; column-gap: 12px; }
+  .site-header.inner-header[data-has-selection] > .main-nav { gap: 10px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-header { --cart-shift: 300ms cubic-bezier(.25, .7, .35, 1); }
+  .header-actions {
+    transition: grid-template-columns var(--cart-shift), column-gap var(--cart-shift);
+  }
+  .header-selection { --cart-fade: 190ms ease-out 80ms; }
+  .header-selection[inert] { --cart-fade: 100ms ease-out; }
+}
+
+@media (max-width: 1080px) and (prefers-reduced-motion: no-preference) {
+  .header-selection { transform-origin: right center; }
+  .header-selection[inert] { scale: .8; }
+}
+
+@media (min-width: 1081px) and (prefers-reduced-motion: no-preference) {
+  .site-header { transition: grid-template-columns var(--cart-shift), column-gap var(--cart-shift); }
+  .site-header .logo { transition: width var(--cart-shift); }
+  .site-header .main-nav { transition: column-gap var(--cart-shift), font-size var(--cart-shift); }
+  .header-contact-actions > .header-book {
+    transition: padding-inline var(--cart-shift), font-size var(--cart-shift),
+      transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
+  }
 }
 body:has(.price-calculator-bar.has-items) { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 /* Branch details stay in the card; the dialog is only a media gallery. */
@@ -1109,7 +1143,7 @@ body .preparation-checklist li strong { font-size: 18px; font-weight: 500; }
   body .preparation-checklist li small { font-size: 14px; }
 }
 
-@media (min-width: 761px) and (max-width: 900px) {
+@media (min-width: 721px) and (max-width: 900px) {
   body .site-header .header-selection-label { display: none; }
 }
 @media (max-width: 360px) {
@@ -1180,16 +1214,15 @@ body .patients-results-panel { width: 100%; margin: var(--public-section-gap) 0 
 /* One viewport-level blur prevents seams between composited glass surfaces.
    The calculator is portalled outside main, so background filters can be
    suspended without changing the dialog or persisting changes after close. */
-body.calculator-is-open main,
-body.calculator-is-open main *,
-body.calculator-is-open main *::before,
-body.calculator-is-open main *::after {
+body:has(> .calculator-dialog-backdrop) main,
+body:has(> .calculator-dialog-backdrop) main *,
+body:has(> .calculator-dialog-backdrop) main *::before,
+body:has(> .calculator-dialog-backdrop) main *::after {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 body > .calculator-dialog-backdrop {
   z-index: 2000;
-  animation: none;
 }
 /* Light neutral calculator surfaces; brand colour is reserved for actions. */
 .calculator-dialog { background: #fff; box-shadow: 0 24px 70px rgba(25, 32, 45, .16); }
@@ -1719,16 +1752,18 @@ body .faq-categories button:focus-visible { outline: 2px solid var(--teal); outl
   backdrop-filter: blur(24px);
 }
 
-/* Keep the desktop form and blur on the same timeline. */
+/* Keep desktop dialogs and their blur on the same timeline. */
 @media (min-width: 1081px) and (prefers-reduced-motion: no-preference) {
   .quick-booking-backdrop,
-  .support-dialog-backdrop {
+  .support-dialog-backdrop,
+  .calculator-dialog-backdrop {
     --form-reveal: 200ms ease-out both;
     animation: form-blur-in var(--form-reveal);
   }
 
   .quick-booking,
-  .support-dialog {
+  .support-dialog,
+  .calculator-dialog {
     animation: form-fade-in var(--form-reveal);
   }
 }

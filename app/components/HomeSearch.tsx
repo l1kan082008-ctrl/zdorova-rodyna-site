@@ -1,4 +1,5 @@
 "use client";
+import { CalculatorSelectionIcon } from "./CalculatorSelectionIcon";
 import { CloseIcon as SearchCloseIcon } from "./CloseIcon";
 import { useSiteSettings } from "./SiteSettingsProvider";
 import { sitePhoneHref } from "@/lib/siteSettings";
@@ -6,12 +7,13 @@ import { sitePhoneHref } from "@/lib/siteSettings";
 import Image from "next/image";
 import { canOptimizeImage, resolveImageSource } from "../../lib/imageSource";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   addPriceCalculatorSelection,
   PRICE_CALCULATOR_CHANGED_EVENT,
   PRICE_CALCULATOR_OPEN_EVENT,
+  PRICE_CALCULATOR_STORAGE_KEY,
   readPriceCalculatorSelection,
   removePriceCalculatorSelection,
 } from "../prices/calculatorSelection";
@@ -235,6 +237,39 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
     return () => media.removeEventListener("change", updateViewport);
   }, []);
 
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const shell = shellRef.current;
+    if (!isOpen || !panel || !shell) return;
+
+    // The desktop dropdown starts below the field. The mobile overlay uses
+    // the whole visible viewport, including when the keyboard is open.
+    const viewport = window.visualViewport;
+    const fitPanel = () => {
+      const visible = viewport?.scale === 1 ? viewport : null;
+      const height = visible?.height ?? window.innerHeight;
+      const offset = visible?.offsetTop ?? 0;
+      const space = mobileViewport ? height : height + offset - shell.getBoundingClientRect().bottom;
+      panel.style.setProperty("--search-available-height", `${Math.floor(space)}px`);
+      if (mobileViewport) panel.style.setProperty("--search-viewport-top", `${offset}px`);
+    };
+
+    fitPanel();
+    const observer = new ResizeObserver(fitPanel);
+    observer.observe(shell);
+    window.addEventListener("scroll", fitPanel, { passive: true });
+    window.addEventListener("resize", fitPanel);
+    viewport?.addEventListener("scroll", fitPanel);
+    viewport?.addEventListener("resize", fitPanel);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", fitPanel);
+      window.removeEventListener("resize", fitPanel);
+      viewport?.removeEventListener("scroll", fitPanel);
+      viewport?.removeEventListener("resize", fitPanel);
+    };
+  }, [isOpen, mobileViewport]);
+
   const groups = useMemo(() => {
     const kinds = isLaboratoryQuery ? laboratoryGroupOrder : groupOrder;
     const resultGroups = kinds
@@ -280,7 +315,9 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
   const totalCount = groups.reduce((count, group) => count + group.total, 0);
   const priceResultsHref = isLaboratoryQuery
     ? laboratoryPricesHref
-    : normalizedQuery && totalCount > 0 ? `/prices?search=${encodeURIComponent(query)}` : "/prices";
+    : normalizedQuery && groups.some(group => group.kind === "price")
+      ? `/prices?search=${encodeURIComponent(query)}`
+      : "/prices";
   const selectedAmount = items.filter((item) => item.kind === "price" && selectedPriceIds.includes(item.id))
     .reduce((sum, item) => sum + (item.amount ?? 0), 0);
 
@@ -296,6 +333,11 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
 
   useEffect(() => {
     const closeForMenu = () => closeSearch();
+    const updateFromStorage = (event: StorageEvent) => {
+      if (event.key === PRICE_CALCULATOR_STORAGE_KEY || event.key === null) {
+        setSelectedPriceIds(readPriceCalculatorSelection());
+      }
+    };
     const updateSelectedPrices = (event: Event) => {
       const selectedIds = (event as CustomEvent<unknown>).detail;
       setSelectedPriceIds(
@@ -306,12 +348,14 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
     };
 
     setSelectedPriceIds(readPriceCalculatorSelection());
+    window.addEventListener("storage", updateFromStorage);
     window.addEventListener(SITE_MENU_OPEN_EVENT, closeForMenu);
     window.addEventListener(
       PRICE_CALCULATOR_CHANGED_EVENT,
       updateSelectedPrices,
     );
     return () => {
+      window.removeEventListener("storage", updateFromStorage);
       window.removeEventListener(SITE_MENU_OPEN_EVENT, closeForMenu);
       window.removeEventListener(
         PRICE_CALCULATOR_CHANGED_EVENT,
@@ -597,15 +641,7 @@ export function HomeSearch({ items }: { items: HomeSearchItem[] }) {
                                 : `Додати ${item.title} до калькулятора`
                             }
                           >
-                            <span className="home-search-result-action-label">
-                              {selectedPriceIds.includes(item.id) ? "Додано" : "Додати"}
-                            </span>
-                            <span
-                              className="home-search-result-action-icon"
-                              aria-hidden="true"
-                            >
-                              {selectedPriceIds.includes(item.id) ? "✓" : "+"}
-                            </span>
+                            <CalculatorSelectionIcon />
                           </button>
                         ) : (
                           <SearchResultLink item={item} onClick={closeSearch} />

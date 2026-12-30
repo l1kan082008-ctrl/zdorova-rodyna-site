@@ -1,3 +1,94 @@
+/* Keep the document as the scroll container, including behind the calculator. */
+body:has(> main > .price-catalog-shell) { overflow-x: clip; }
+main:has(> .price-catalog-shell) { overflow: visible; }
+
+.price-catalog-shell {
+  --price-search-top: 20px;
+  --price-search-gap: 20px;
+}
+
+.price-catalog-shell .medical-price-table,
+.price-catalog-shell .medical-price-table :is(button, select) {
+  scroll-margin-top: calc(var(--price-search-top) + var(--directory-search-height) + var(--price-search-gap));
+  scroll-margin-bottom: 110px;
+}
+
+@media (min-width: 1081px) {
+  .price-category-panel .price-category-tabs {
+    max-height: min(590px, calc(100dvh - 76px));
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1080px) {
+  .price-catalog-shell { --price-search-top: calc(112px + 12px); }
+}
+
+.price-table-panel .price-search-row {
+  position: sticky;
+  top: var(--price-search-top);
+  z-index: 10;
+}
+
+/* Fade scrolling rows at the controls without cutting off the cards' side shadows. */
+.price-search-row::before {
+  content: "";
+  position: absolute;
+  inset: -20px -12px calc(-1 * var(--price-search-gap));
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, #fff calc(100% - var(--price-search-gap)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+}
+
+.price-disclosure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+}
+
+.price-disclosure > .medical-price-group-rows {
+  min-height: 0;
+  overflow: clip;
+}
+
+.price-disclosure[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.medical-price-group .price-group-view-all[aria-expanded="true"] .price-group-view-all-action {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .price-disclosure {
+    transition: grid-template-rows 260ms ease, opacity 200ms ease;
+  }
+
+  .medical-price-table[data-more-groups="true"] > .medical-price-group,
+  .medical-price-table[data-more-rows="true"] .medical-price-row {
+    transition: opacity 200ms ease;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  .medical-price-group-chevron,
+  .price-category-mobile-chevron,
+  .price-group-view-all-action {
+    transition: transform 240ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .medical-price-group-chevron,
+  .price-category-mobile-chevron,
+  .price-group-view-all-action {
+    transition: none;
+  }
+}
+
 .medical-price-service mark {
   background: #fff0d9;
   color: inherit;

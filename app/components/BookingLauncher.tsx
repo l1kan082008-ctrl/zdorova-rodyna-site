@@ -15,12 +15,13 @@ import { createPortal } from "react-dom";
 import { useModalDialog } from "./useModalDialog";
 import { usePathname, useRouter } from "next/navigation";
 import { TurnstileField } from "./TurnstileField";
-import { clearPriceCalculatorSelection } from "../prices/calculatorSelection";
+import { clearPriceCalculatorSelection, matchesCalculatorSelection, removeSubmittedSelection } from "../prices/calculatorSelection";
 import { type CenterLocation } from "../contacts/locationData";
-import { compatibleLocations, formatBookingPhone, serviceCategory, homeVisitService, isHomeVisitService, normalizeBookingService, homeVisitAddressComment, skinRemovalServiceName } from "../../lib/bookingRequest";
+import { compatibleLocations, formatBookingPhone, serviceCategory, homeVisitService, isHomeVisitService, labAddonService, normalizeBookingService, homeVisitAddressComment, skinRemovalServiceName } from "../../lib/bookingRequest";
 import { usePublicDoctorSpecialties } from "./PublicDoctorSpecialtiesProvider";
 import { BookingStudySelect } from "./BookingStudySelect";
 import type { PriceItem } from "../prices/priceData";
+import type { CalculatorExportItem } from "../prices/calculatorExport";
 import { findImagingBookingPrice, getImagingBookingOptions, imagingBookingLabels, resolveImagingBookingCategory } from "@/lib/imagingBooking";
 import { assignedDoctorBookingLocations, doctorNameKey, isBookingDoctor, toDoctorBookingLocation, type BookingDoctor } from "@/lib/doctorBookingLocations";
 
@@ -83,17 +84,51 @@ export function BookingLauncher() {
   }} /> : null;
 }
 
-function BookingDialog({ request, opening, sourcePathname, onClose }: { request: URL; opening: object; sourcePathname?: string; onClose: () => void }) {
+export type CalculatorOrder = {
+  items: Array<CalculatorExportItem & { id: string }>;
+  total: number;
+  citoSurcharge: number;
+  laboratoryOnly: boolean;
+  studies: string;
+};
+
+export type CalculatorBookingDraft = {
+  name: string;
+  phone: string;
+  comment: string;
+  locationId: string;
+};
+
+type BookingDialogProps = {
+  opening: object;
+  sourcePathname?: string;
+  onClose: () => void;
+} & ({ request: URL; calculator?: never } | {
+  request?: never;
+  calculator: {
+    order: CalculatorOrder;
+    selectionChanged: boolean;
+    selectionEmpty: boolean;
+    draft: CalculatorBookingDraft | null;
+    onBack: (draft: CalculatorBookingDraft) => void;
+    onPendingChange: (pending: boolean) => void;
+  };
+});
+
+export function BookingDialog({ request, opening, sourcePathname, onClose, calculator }: BookingDialogProps) {
+  const order = calculator?.order;
+  const draft = calculator?.draft;
   const settings = useSiteSettings();
   const { currentHours, submittedHours, captureSubmissionHours } = useBookingHours();
   const doctorCategories = usePublicDoctorSpecialties();
   const consultationServices = doctorCategories
     .filter(({ value }) => !["group:radiology", "group:ultrasound"].includes(value))
     .map(({ label }) => `Консультація: ${label}`);
-  const params = request.searchParams;
+  const params = request?.searchParams ?? new URLSearchParams();
   const requestedService = params.get("service")?.trim() || "";
   const isScreening = requestedService === screeningServiceName;
-  const studies = isScreening ? "" : params.get("services")?.trim() || "";
+  const studies = order?.studies ?? (isScreening ? "" : params.get("services")?.trim() || "");
+  const labInquiry = order?.laboratoryOnly ?? (params.get("bookingIntent") === "lab-inquiry");
   const requestedDoctor = params.get("doctor")?.trim() || "";
   const doctorId = params.get("doctorId")?.trim() || "";
   const isDoctorBooking = Boolean(doctorId || requestedDoctor);
@@ -102,10 +137,12 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
   const [doctorLookupAttempt, setDoctorLookupAttempt] = useState(0);
   const doctor = bookingDoctor?.name || (isScreening ? "" : requestedDoctor);
   const screeningDoctorReady = doctorLookupStatus === "ready" && bookingDoctor?.id === doctorId && screeningDoctorIds.some(id => id === doctorId);
-  const total = isScreening ? "" : params.get("total") || "";
-  const imagingCategory = isDoctorBooking ? null : resolveImagingBookingCategory(params, sourcePathname);
+  const imagingCategory = isDoctorBooking || order ? null : resolveImagingBookingCategory(params, sourcePathname);
+  const isLabAddon = requestedService === labAddonService && !isDoctorBooking && !studies && !imagingCategory;
+  const needsLocations = !isScreening && !isLabAddon && (!order || labInquiry);
+  const total = order ? String(order.total) : isScreening || isLabAddon ? "" : params.get("total") || "";
   const imagingLabel = imagingCategory ? imagingBookingLabels[imagingCategory] : "";
-  const [service, setService] = useState(isScreening ? screeningServiceName : studies ? params.get("bookingIntent") === "lab-inquiry" ? "Лабораторні дослідження" : "Комплекс досліджень" : normalizeBookingService(requestedService) || (isDoctorBooking ? "Консультації лікарів" : imagingLabel || helpService));
+  const [service, setService] = useState(isScreening ? screeningServiceName : studies ? labInquiry ? "Лабораторні дослідження" : "Комплекс досліджень" : normalizeBookingService(requestedService) || (isDoctorBooking ? "Консультації лікарів" : imagingLabel || helpService));
   const [studyItems, setStudyItems] = useState<PriceItem[]>([]);
   const [requestedPriceItemId, setRequestedPriceItemId] = useState<string | undefined>(() => params.get("priceItemId")?.trim());
   const [studyOptionsLoading, setStudyOptionsLoading] = useState(Boolean(imagingCategory));
@@ -115,11 +152,11 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
   const selectedStudyPrice = imagingCategory && !studyOptionsLoading && !studyOptionsError
     ? findImagingBookingPrice(studyItems, service, imagingCategory, requestedPriceItemId) : null;
   const bookingTotal = imagingCategory ? selectedStudyPrice ? String(selectedStudyPrice.amount) : "" : total;
-  const [locationId, setLocationId] = useState(isScreening ? "" : params.get("location") || "");
-  const [phone, setPhone] = useState("");
+  const [locationId, setLocationId] = useState(isScreening || !needsLocations ? "" : draft?.locationId || params.get("location") || "");
+  const [phone, setPhone] = useState(draft?.phone || "");
   const [editingDetails, setEditingDetails] = useState(false);
   const [locations, setLocations] = useState<CenterLocation[]>([]);
-  const [locationsLoading, setLocationsLoading] = useState(!isScreening);
+  const [locationsLoading, setLocationsLoading] = useState(needsLocations);
   const [locationStatus, setLocationStatus] = useState("");
   const [token, setToken] = useState("");
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
@@ -130,10 +167,13 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
   const overlayRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const successRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const submittingRef = useRef(false);
   const isHomeVisit = !isDoctorBooking && !studies && isHomeVisitService(service);
   const isLabInquiry = !isScreening && !isDoctorBooking && !isHomeVisit && !imagingCategory
-    && (studies ? params.get("bookingIntent") === "lab-inquiry"
+    && (studies ? labInquiry
       : ["Лабораторні дослідження", "Лабораторія", "Аналізи"].includes(service));
   const locationService = isDoctorBooking ? "Консультації лікарів" : isLabInquiry ? "Лабораторні дослідження" : imagingLabel || service;
   const category = serviceCategory(locationService);
@@ -148,6 +188,23 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
   const selectedLocation = branchLoading ? undefined : canAutoSelect ? availableLocations[0] : availableLocations.find(({ id }) => id === locationId);
   const afterHours = currentHours && currentHours.state !== "open";
   const callback = afterHours ? "Адміністратор зателефонує в робочі години" : "Адміністратор зателефонує";
+  const labForm = isLabAddon ? {
+    title: labAddonService,
+    close: "Закрити форму дозамовлення аналізів",
+    desktop: "Зберігаємо біоматеріал до 30 днів. Перевіримо, чи можна виконати додаткові аналізи без повторного забору, і зателефонуємо, щоб узгодити вартість.",
+    mobile: `Перевіримо, чи вистачить збереженого біоматеріалу. ${callback}, щоб узгодити вартість.`,
+    consent: "Погоджуюся на обробку контактних даних для дозамовлення аналізів.",
+    submit: "Дозамовити аналізи",
+    confirmation: "Ми отримали запит на дозамовлення аналізів. Адміністратор зателефонує, щоб повідомити, чи можна використати ваш біоматеріал, та узгодити вартість.",
+  } : isLabInquiry ? {
+    title: "Уточнення щодо аналізів",
+    close: "Закрити форму уточнення аналізів",
+    desktop: "Залиште контакти — адміністратор допоможе уточнити аналізи, вартість і підготовку. Забір у центрі — без попереднього запису, у порядку живої черги.",
+    mobile: `${callback}, щоб уточнити аналізи. Забір у центрі — у порядку живої черги.`,
+    consent: "Погоджуюся на обробку контактних даних для зворотного зв’язку щодо лабораторних досліджень.",
+    submit: "Надіслати запит",
+    confirmation: "Адміністратор зателефонує, щоб уточнити аналізи, вартість і підготовку. Забір у центрі — без попереднього запису, у порядку живої черги.",
+  } : null;
   const canEditService = !isDoctorBooking && !studies;
   const canEditLocation = !isHomeVisit && !canAutoSelect && availableLocations.length > 0;
   const detailsRequired = studyOptionsError || Boolean(selectedLocation?.requiresConfirmation);
@@ -166,7 +223,7 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
     if (!submittingRef.current) onClose();
   };
   useModalDialog({
-    open: true,
+    open: !calculator,
     dialogRef: overlayRef,
     initialFocusRef: closeButtonRef,
     onClose: closeBooking,
@@ -175,7 +232,8 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
   // Mobile keyboards can shrink the visible viewport without changing CSS dvh.
   useEffect(() => {
     const viewport = window.visualViewport;
-    const dialog = overlayRef.current?.querySelector<HTMLElement>(".quick-booking");
+    const dialog = panelRef.current;
+    backRef.current?.focus({ preventScroll: true });
     if (!viewport || !dialog) return;
     const mobile = window.matchMedia("(max-width: 760px)");
     const fitKeyboard = (event?: Event) => {
@@ -203,8 +261,12 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
 
   useEffect(() => {
     const root = document.documentElement;
+    if (order) return;
     root.classList.add("quick-booking-open");
-    if (isScreening) return () => root.classList.remove("quick-booking-open");
+    return () => root.classList.remove("quick-booking-open");
+  }, [order]);
+  useEffect(() => {
+    if (!needsLocations) return;
     const controller = new AbortController();
     fetch("/api/locations", { signal: controller.signal })
       .then(async (response) => {
@@ -216,11 +278,8 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
         if (controller.signal.aborted) return;
         setLocationStatus("Не вдалося завантажити адреси. Адміністратор допоможе обрати відділення.");
       }).finally(() => { if (!controller.signal.aborted) setLocationsLoading(false); });
-    return () => {
-      controller.abort();
-      root.classList.remove("quick-booking-open");
-    };
-  }, [isScreening]);
+    return () => controller.abort();
+  }, [needsLocations]);
   useEffect(() => {
     if (!isDoctorBooking) return;
     const controller = new AbortController();
@@ -268,6 +327,11 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
 
   async function submit(form: HTMLFormElement) {
     if (submittingRef.current) return;
+    // Recheck even before the other tab's storage event reaches this window.
+    if (order && (calculator.selectionChanged || !matchesCalculatorSelection(order.items))) {
+      setError("Список послуг змінився. Поверніться до калькулятора та перевірте його.");
+      return;
+    }
     const data = new FormData(form);
     if (isScreening) {
       if (!screeningDoctorReady) {
@@ -296,14 +360,18 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
       form.querySelector<HTMLInputElement>('input[name="address"]')?.focus();
       return;
     }
-    const comment = formatBookingComment({
-      locationComment: isHomeVisit ? addressComment : selectedLocation ? `Бажане відділення: ${selectedLocation.fullAddress}.` : "Допоможіть обрати відділення.",
+    // The calculator sends selections separately. Never charge catalogue text
+    // against the patient's comment limit.
+    const note = String(data.get("comment") || "");
+    const comment = order ? note : formatBookingComment({
+      locationComment: isLabAddon ? "" : isHomeVisit ? addressComment : selectedLocation ? `Бажане відділення: ${selectedLocation.fullAddress}.` : "Допоможіть обрати відділення.",
       studies,
       total: bookingTotal,
-      comment: String(data.get("comment") || ""),
+      comment: note,
     });
     if (comment.length > 1200) { setError("Забагато тексту для однієї заявки. Скоротіть коментар або набір досліджень."); return; }
     submittingRef.current = true;
+    calculator?.onPendingChange(true);
     setSubmitting(true);
     setError("");
     captureSubmissionHours();
@@ -321,6 +389,12 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
             ? { service: screeningServiceName, doctorId, source: "screening-40", consentVersion: "screening-40-v1" }
             : {
               service, doctor, comment, source: "contacts", consentVersion: "contacts-v1",
+              ...(order ? { calculator: {
+                ids: order.items.map(item => item.id),
+                citoIds: order.items.filter(item => item.cito).map(item => item.id),
+                total: order.total,
+                address: selectedLocation?.fullAddress ?? "",
+              } } : {}),
               ...(imagingCategory && (selectedStudyPrice?.id ?? requestedPriceItemId) !== undefined
                 ? { priceItemId: selectedStudyPrice?.id ?? requestedPriceItemId } : {}),
             }),
@@ -332,8 +406,9 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
       if (!String(data.get("website") || "").trim()) setSavedReference(payload.reference);
       setReference(payload.reference);
       if (studies) {
-        clearPriceCalculatorSelection();
-        if (window.location.pathname === "/contacts") {
+        if (order) removeSubmittedSelection(order.items);
+        else clearPriceCalculatorSelection();
+        if (!calculator && window.location.pathname === "/contacts") {
           const clean = new URL(window.location.href);
           clean.searchParams.delete("services");
           clean.searchParams.delete("total");
@@ -344,25 +419,41 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
       setError(controller.signal.aborted ? "Не отримали підтвердження від сервера. Перед повторною заявкою уточніть її статус телефоном." : cause instanceof Error ? cause.message : "Помилка з’єднання. Спробуйте ще раз.");
       setToken("");
       setCaptchaAttempt((value) => value + 1);
-    } finally { window.clearTimeout(timeout); submittingRef.current = false; setSubmitting(false); }
+    } finally {
+      window.clearTimeout(timeout);
+      submittingRef.current = false;
+      calculator?.onPendingChange(false);
+      setSubmitting(false);
+    }
   }
 
-  return createPortal(
-    <div ref={overlayRef} className="quick-booking-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) closeBooking();
-    }}>
-      <div className="mobile-overlay-dismiss" aria-hidden="true" onClick={closeBooking} />
-      <section className="quick-booking" role="dialog" aria-modal="true" aria-labelledby="quick-booking-title" aria-describedby="quick-booking-description" tabIndex={-1}>
-    <button ref={closeButtonRef} className="quick-booking__close" type="button" aria-label={isLabInquiry ? "Закрити форму уточнення аналізів" : "Закрити форму запису"} disabled={submitting} onClick={onClose}><CloseIcon /></button>
+  const backToCalculator = () => {
+    if (!calculator || submittingRef.current || !formRef.current) return;
+    const data = new FormData(formRef.current);
+    calculator.onBack({
+      name: String(data.get("name") || ""),
+      phone,
+      comment: String(data.get("comment") || ""),
+      locationId,
+    });
+  };
+
+  const panel = (
+    <section ref={panelRef} className={calculator ? "quick-booking calculator-booking" : "quick-booking"} role="dialog" aria-modal="true" aria-labelledby="quick-booking-title" aria-describedby="quick-booking-description" tabIndex={-1}>
+    <button ref={closeButtonRef} className="quick-booking__close" type="button" aria-label={labForm?.close ?? "Закрити форму запису"} disabled={submitting} onClick={onClose}><CloseIcon /></button>
     {reference ? <div className="quick-booking__success" role="status">
       <span className="section-kicker">Заявку отримано</span>
       <h2 id="quick-booking-title" tabIndex={-1} ref={successRef}>Дякуємо!</h2>
-      <p id="quick-booking-description">{isHomeVisit ? "Адміністратор зателефонує, щоб підтвердити адресу та час виїзду." : isLabInquiry ? "Адміністратор зателефонує, щоб уточнити аналізи, вартість і підготовку. Забір у центрі — без попереднього запису, у порядку живої черги." : "Адміністратор зателефонує, щоб узгодити час візиту."}</p>
+      <p id="quick-booking-description">{labForm?.confirmation ?? (isHomeVisit ? "Адміністратор зателефонує, щоб підтвердити адресу та час виїзду." : "Адміністратор зателефонує, щоб узгодити час візиту.")}</p>
       <BookingHoursNotice value={submittedHours} confirmation />
       <button className="book-button" type="button" onClick={onClose}>Готово</button>
     </div> : <>
-      <h2 id="quick-booking-title">{isScreening ? "Заявка на скринінг 40+" : isHomeVisit ? "Замовити виїзд медсестри" : isLabInquiry ? "Уточнення щодо аналізів" : "Запис на прийом"}</h2>
-      <form onSubmit={preventNativeBookingSubmit} aria-busy={submitting} onInvalidCapture={event => {
+      {calculator && <button className="calculator-booking__back" ref={backRef} type="button" disabled={submitting} onClick={backToCalculator}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+        До калькулятора
+      </button>}
+      <h2 id="quick-booking-title">{labForm?.title ?? (isScreening ? "Заявка на скринінг 40+" : isHomeVisit ? "Замовити виїзд медсестри" : "Запис на прийом")}</h2>
+      <form ref={formRef} onSubmit={preventNativeBookingSubmit} aria-busy={submitting} onInvalidCapture={event => {
         // reportValidity checks every field. Avoid a second popup obscuring the first error.
         if (!window.matchMedia("(max-width: 760px)").matches) return;
         const first = event.currentTarget.querySelector("input:invalid, select:invalid, textarea:invalid");
@@ -373,14 +464,17 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
       }}>
         <div className="quick-booking__body">
           <p id="quick-booking-description">
-            <span className="quick-booking__desktop">{isHomeVisit ? "Виїзд доступний у Рівному та передмісті до 20 км. Адміністратор уточнить аналізи, адресу та зручний час." : isLabInquiry ? "Залиште контакти — адміністратор допоможе уточнити аналізи, вартість і підготовку. Забір у центрі — без попереднього запису, у порядку живої черги." : "Залиште контакти — адміністратор погодить з вами час візиту."}</span>
-            <span className="quick-booking__mobile">{isLabInquiry
-              ? `${callback}, щоб уточнити аналізи. Забір у центрі — у порядку живої черги.`
-              : isHomeVisit ? `${callback}, щоб узгодити виїзд у Рівному або в межах 20 км від міста.`
-              : `${callback}, щоб узгодити час візиту.`}</span>
+            {order ? (isLabInquiry
+              ? `Аналізи можна здати без запису. ${callback}, щоб уточнити вартість і підготовку.`
+              : `${callback}, щоб узгодити час візиту.`) : <>
+            <span className="quick-booking__desktop">{labForm?.desktop ?? (isHomeVisit ? "Виїзд доступний у Рівному та передмісті до 20 км. Адміністратор уточнить аналізи, адресу та зручний час." : "Залиште контакти — адміністратор погодить з вами час візиту.")}</span>
+            <span className="quick-booking__mobile">{labForm?.mobile ?? (isHomeVisit
+              ? `${callback}, щоб узгодити виїзд у Рівному або в межах 20 км від міста.`
+              : `${callback}, щоб узгодити час візиту.`)}</span>
+            </>}
           </p>
           <fieldset disabled={submitting}>
-            {isScreening ? <>
+            {order ? <CalculatorSummary order={order} /> : isScreening ? <>
               <div className="quick-booking__selection"><span>Послуга</span><strong>{screeningServiceName}</strong></div>
               <div className="quick-booking__selection" aria-live="polite" aria-busy={doctorLookupStatus === "loading"}>
                 <span>Обраний лікар</span>
@@ -402,7 +496,7 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
               {total && Number.isFinite(Number(total)) && <span>Орієнтовно {Number(total).toLocaleString("uk-UA")} ₴</span>}
             </div>}
             <div className="quick-booking__fields">
-              <label htmlFor="quick-name">{isScreening ? "Прізвище, ім’я та по батькові" : "Ваше ім’я"}<input id="quick-name" name="name" autoComplete="name" minLength={2} maxLength={100} placeholder={isScreening ? "П.І.Б." : "Ім’я"} required /></label>
+              <label htmlFor="quick-name">{isScreening ? "Прізвище, ім’я та по батькові" : "Ваше ім’я"}<input id="quick-name" name="name" defaultValue={draft?.name} autoComplete="name" minLength={2} maxLength={100} placeholder={isScreening ? "П.І.Б." : "Ім’я"} required /></label>
               <label htmlFor="quick-phone">Номер телефону<span className="quick-booking__phone"><span aria-hidden="true">+38</span><input id="quick-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel-national" value={phone}
                 aria-invalid={error === phoneError || undefined}
                 onChange={event => {
@@ -418,7 +512,7 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
                 }}
                 placeholder="(___) ___-__-__" title="Введіть 10 цифр українського номера, починаючи з 0" required /></span></label>
             </div>
-            {!isScreening && !detailsRequired && (
+            {needsLocations && !detailsRequired && (
               <div className="quick-booking__mobile quick-booking__summary" data-priced={!editingDetails && Boolean(selectedStudyPrice && selectedLocation)}>
                 {!editingDetails && <>
                   {hasService && <strong>{service}</strong>}
@@ -431,7 +525,11 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
                 </button>}
               </div>
             )}
-            <div id="quick-options" className="quick-booking__options" data-collapsed={!editingDetails && !detailsRequired}>
+            {isLabAddon ? (
+              <label htmlFor="quick-lab-addon">Які аналізи хочете дозамовити?
+                <textarea id="quick-lab-addon" name="comment" rows={2} maxLength={700} autoComplete="off" data-clarity-mask="true" placeholder="Можна уточнити телефоном" />
+              </label>
+            ) : needsLocations && <div id="quick-options" className="quick-booking__options" data-collapsed={!editingDetails && !detailsRequired}>
               {!isDoctorBooking && !studies && imagingCategory && <>
                 <BookingStudySelect id="quick-service" label="Послуга" value={service} options={studyOptions}
                   ultrasoundItems={imagingCategory === "ultrasound" ? studyItems : undefined}
@@ -454,32 +552,82 @@ function BookingDialog({ request, opening, sourcePathname, onClose }: { request:
                 {availableLocations.map((location) => <option key={location.id} value={location.id}>{location.label}</option>)}
               </select>
               </label>}
-            </div>
+            </div>}
             {isScreening ? <div className="quick-booking__selection"><span>Місце проведення</span><strong>{screeningAddress}</strong></div> : isHomeVisit && <label htmlFor="quick-address">Адреса виїзду
               <input id="quick-address" name="address" autoComplete="street-address" minLength={5} maxLength={200} placeholder="Населений пункт, вулиця, будинок, квартира" required />
             </label>}
-            {!isScreening && <details className="quick-booking__comment" onToggle={({ currentTarget }) => {
+            {!isScreening && !isLabAddon && <details className="quick-booking__comment" open={draft?.comment ? true : undefined} onToggle={({ currentTarget }) => {
               if (currentTarget.open && window.matchMedia("(max-width: 760px)").matches) {
                 currentTarget.scrollIntoView({ block: "nearest" });
               }
             }}>
               <summary>Додати коментар <span>необов’язково</span></summary>
-              <label>Ваш коментар<textarea name="comment" maxLength={700} rows={3} placeholder="Наприклад, коли вам зручно зателефонувати" /></label>
+              <label>Ваш коментар<textarea name="comment" defaultValue={draft?.comment} maxLength={700} rows={3} placeholder="Наприклад, коли вам зручно зателефонувати" /></label>
             </details>}
-            <label className="quick-booking__consent"><input type="checkbox" name="consent" required /><span>{isScreening ? "Погоджуюся на обробку контактних даних для зворотного зв’язку щодо програми «Скринінг здоров’я 40+»." : isLabInquiry ? "Погоджуюся на обробку контактних даних для зворотного зв’язку щодо лабораторних досліджень." : "Погоджуюся на обробку контактних даних для організації запису."}</span></label>
+            <label className="quick-booking__consent"><input type="checkbox" name="consent" required /><span>{labForm?.consent ?? (isScreening ? "Погоджуюся на обробку контактних даних для зворотного зв’язку щодо програми «Скринінг здоров’я 40+»." : "Погоджуюся на обробку контактних даних для організації запису.")}</span></label>
             <label className="booking-honeypot" aria-hidden="true">Ваш сайт<input name="website" tabIndex={-1} autoComplete="off" /></label>
             <TurnstileField key={captchaAttempt} onToken={setToken} />
-            <BookingHoursNotice value={currentHours} />
+            {!calculator && <BookingHoursNotice value={currentHours} />}
           </fieldset>
         </div>
         <div className="quick-booking__actions">
+          {calculator?.selectionChanged && !submitting ? <>
+            <p className="calculator-booking__notice" role="alert">
+              {calculator.selectionEmpty ? "Кошик порожній. Додайте послуги, щоб оформити заявку." : "Список послуг змінився. Перевірте його перед надсиланням."}
+            </p>
+            <button className="book-button" type="button" onClick={calculator.selectionEmpty ? onClose : backToCalculator}>
+              {calculator.selectionEmpty ? "Закрити" : "Переглянути зміни"}
+            </button>
+          </> : <>
           {error && <p className="booking-submit-error" role="alert">{error} Також можна <a href={sitePhoneHref(settings.phone)}>зателефонувати</a>.</p>}
-          <button className="book-button" type="submit" onClick={(event) => submitBookingFromClick(event, submit)} disabled={submitting || (isScreening && !screeningDoctorReady) || (!isHomeVisit && Boolean(locationId) && locationsLoading)}>{submitting ? "Надсилаємо…" : isLabInquiry ? "Надіслати запит" : "Надіслати заявку"}<span aria-hidden="true">→</span></button>
+          <button className="book-button" type="submit" onClick={(event) => submitBookingFromClick(event, submit)} disabled={submitting || (isScreening && !screeningDoctorReady) || (!isHomeVisit && Boolean(locationId) && locationsLoading)}>{submitting ? "Надсилаємо…" : labForm?.submit ?? "Надіслати заявку"}<span aria-hidden="true">→</span></button>
+          </>}
         </div>
       </form>
     </>}
-      </section>
+    </section>
+  );
+
+  // The calculator owns its portal, focus trap and background lock throughout both steps.
+  if (calculator) return panel;
+  return createPortal(
+    <div ref={overlayRef} className="quick-booking-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) closeBooking();
+    }}>
+      <div className="mobile-overlay-dismiss" aria-hidden="true" onClick={closeBooking} />
+      {panel}
     </div>,
     document.body,
+  );
+}
+
+function CalculatorSummary({ order }: { order: CalculatorOrder }) {
+  const singlePrice = order.items.length === 1 && !order.citoSurcharge;
+  const rows = <ul>
+    {order.items.map((item, index) => (
+      <li key={index}>
+        <span>{item.name}{item.cito && <b> CITO</b>}</span>
+        {!singlePrice && <strong>{item.amount.toLocaleString("uk-UA")} ₴</strong>}
+      </li>
+    ))}
+    {order.citoSurcharge > 0 && <li>
+      <span>Доплата CITO</span>
+      <strong>{order.citoSurcharge.toLocaleString("uk-UA")} ₴</strong>
+    </li>}
+  </ul>;
+
+  return (
+    <div className="calculator-booking__summary" data-clarity-mask="true">
+      {order.items.length > 2 ? (
+        <details>
+          <summary>Обрані послуги ({order.items.length})</summary>
+          {rows}
+        </details>
+      ) : rows}
+      <div className="calculator-booking__total">
+        <span>Орієнтовна сума</span>
+        <strong>{order.total.toLocaleString("uk-UA")} ₴</strong>
+      </div>
+    </div>
   );
 }

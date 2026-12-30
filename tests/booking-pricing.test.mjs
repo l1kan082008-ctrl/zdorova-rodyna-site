@@ -50,6 +50,12 @@ function harness(options = {}) {
   const route = load("../app/api/bookings/route.ts", {
     "@/lib/visitorTracking": { trackSavedBooking() { state.conversions++; } },
     "@/lib/requestBody": body, "@/lib/bookingDetails": details, "@/lib/bookingPricing": pricing,
+    "@/lib/calculatorBooking": load("../lib/calculatorBooking.ts", {
+      "./bookingDetails": details,
+      "./bookingPricing": pricing,
+      "../app/prices/analysisCategories": load("../app/prices/analysisCategories.ts"),
+      "../app/prices/citoPolicy": load("../app/prices/citoPolicy.ts"),
+    }),
     "@/lib/screening40": screening,
     "@/lib/publicSubmissionSecurity": {
       isSameOriginSubmission: () => true,
@@ -68,6 +74,30 @@ function harness(options = {}) {
   }));
   return { state, pricing, submit };
 }
+
+test("basket endpoint rejects malformed selections and oversized notes without creating partial bookings", async () => {
+  const h = harness();
+  const calculator = { ids: ["ct-head"], citoIds: [], address: "", total: 1200 };
+  const input = { service: "Комплекс досліджень", priceItemId: undefined, comment: "", calculator };
+  for (const extra of [
+    { ids: [] }, { ids: ["ct-head", "ct-head"] }, { ids: [1] },
+    { citoIds: ["unknown"] }, { citoIds: ["ct-head", "ct-head"] },
+    { address: "Відділення\n\nКоментар:\nПідміна" }, { total: -1 },
+  ]) {
+    assert.equal((await h.submit({ ...input, calculator: { ...calculator, ...extra } })).status, 400);
+  }
+  assert.equal((await h.submit({ ...input, priceItemId: "ct-head" })).status, 400);
+  assert.equal((await h.submit({ ...input, comment: "а".repeat(1201) })).status, 400);
+  assert.equal(h.state.catalogCalls, 0);
+  assert.equal(h.state.stored.length, 0);
+  assert.equal(h.state.notifications.length, 0);
+  assert.equal(h.state.conversions, 0);
+  assert.equal((await h.submit({ ...input, comment: "а".repeat(1200) })).status, 201);
+  assert.equal(h.state.catalogCalls, 1);
+  const saved = details.parseBookingDetails(h.state.stored[0].comment);
+  assert.equal(saved.comment.length, 1200);
+  assert.deepEqual(saved.studies, ["КТ головного мозку"]);
+});
 
 test("only an actual save counts a conversion, even though the honeypot also returns 201", async () => {
   const h = harness();

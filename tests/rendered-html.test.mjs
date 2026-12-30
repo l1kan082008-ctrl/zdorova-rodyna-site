@@ -176,10 +176,11 @@ test("homepage search covers services, doctors, prices and locations", async () 
   assert.doesNotMatch(search, /home-search-submit/);
   assert.doesNotMatch(search, /groupLabels\[item\.kind\]\.slice/);
   assert.match(search, /aria-pressed=\{selectedPriceIds\.includes\(item\.id\)\}/);
-  assert.match(search, /selectedPriceIds\.includes\(item\.id\) \? "Додано" : "Додати"/);
+  assert.match(search, /Видалити \$\{item\.title\} з калькулятора/);
+  assert.match(search, /Додати \$\{item\.title\} до калькулятора/);
+  assert.match(search, />\s*<CalculatorSelectionIcon \/>\s*<\/button>/);
+  assert.match(css, /\.home-search-result-action\.is-add\s*\{[^}]*\bwidth: 44px;[^}]*\bheight: 44px;/);
   assert.match(search, /panelRef\.current\?\.scrollTo\(\{ top: 0, left: 0, behavior: "auto" \}\)/);
-  assert.match(search, /className="home-search-result-action-label"/);
-  assert.match(search, /className="home-search-result-action-icon"/);
   assert.match(search, /aria-label="Очистити пошук"/);
   assert.match(search, /const clearQuery = \(input: "desktop" \| "mobile"\)/);
   assert.match(search, /desktopInputRef/);
@@ -771,11 +772,11 @@ test("successful calculator booking clears its saved selection and header count"
   );
   assert.match(
     selection,
-    /localStorage\.removeItem\(PRICE_CALCULATOR_STORAGE_KEY\)[\s\S]*?announcePriceCalculatorSelection\(\[\]\)/,
+    /savePriceCalculatorSelection\(\[\], \[\]\)/,
   );
   assert.match(
     catalog,
-    /if \(event\.newValue === null\) \{[\s\S]*?setSelectedIds\(\[\]\)/,
+    /event\.key === null[\s\S]*?PRICE_CALCULATOR_STORAGE_KEY[\s\S]*?sync\(\)/,
   );
 });
 
@@ -860,7 +861,7 @@ test("CITO availability is configured per study while the surcharge is calculate
   assert.match(selection, /PRICE_CALCULATOR_CITO_STORAGE_KEY/);
   assert.match(
     selection,
-    /removeItem\(PRICE_CALCULATOR_STORAGE_KEY\)[\s\S]*?removeItem\(PRICE_CALCULATOR_CITO_STORAGE_KEY\)/,
+    /writePriceCalculatorCitoSelection\(citoIds\.filter[\s\S]*?writeIds\(PRICE_CALCULATOR_STORAGE_KEY, ids\)[\s\S]*?dispatchEvent/,
   );
   assert.match(parser, /"citoAvailable"/);
   assert.match(parser, /"citoSurcharge"/);

@@ -34,6 +34,7 @@ export function formatBookingPhone(value: string) {
 }
 
 export const homeVisitService = "Медсестра додому";
+export const labAddonService = "Дозамовлення аналізів";
 export const skinRemovalServiceName = "Видалення новоутворень";
 
 export function isHomeVisitService(service: string) {

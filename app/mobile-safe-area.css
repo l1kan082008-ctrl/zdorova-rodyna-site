@@ -5,6 +5,11 @@
 /* Keep the page centered when a dialog hides the scrollbar at any width. */
 html { scrollbar-gutter: stable; }
 
+/* Lock the viewport when the portal mounts, keeping the page and header in flow. */
+html:has(body > .calculator-dialog-backdrop) { overflow: hidden; }
+/* Keep sticky controls anchored to the viewport when the root takes over scrolling. */
+body:has(> .calculator-dialog-backdrop) { overflow-x: clip; }
+
 @media (max-width: 1080px) {
   body {
     padding-top: env(safe-area-inset-top, 0px);
@@ -16,14 +21,14 @@ html { scrollbar-gutter: stable; }
   /* Blur the document itself: Safari can extend this content behind its toolbar.
      The panels live outside main and do not inherit the filter. No transition:
      opening/closing the panel and its blur must happen in the same frame. */
-  body:has(> .quick-booking-backdrop, > .support-dialog-backdrop, > .calculator-dialog-backdrop, > .branch-modal-backdrop, > .site-menu-portal) > main {
+  body:has(> .quick-booking-backdrop, > .support-dialog-backdrop, > .calculator-dialog-backdrop, > .branch-modal-backdrop, > .site-menu-portal) > :is(main, .price-calculator-bar) {
     filter: blur(24px);
   }
-  body:has(> .quick-booking-backdrop, > .support-dialog-backdrop, > .calculator-dialog-backdrop, > .branch-modal-backdrop, > .site-menu-portal) > main .site-header {
+  body:has(> .quick-booking-backdrop, > .support-dialog-backdrop, > .branch-modal-backdrop, > .site-menu-portal) > main .site-header {
     position: relative;
     top: auto;
   }
-  html:has(body > :is(.quick-booking-backdrop, .support-dialog-backdrop, .calculator-dialog-backdrop, .branch-modal-backdrop, .site-menu-portal)) {
+  html:has(body > :is(.quick-booking-backdrop, .support-dialog-backdrop, .branch-modal-backdrop, .site-menu-portal)) {
     overflow: hidden;
   }
 
@@ -113,14 +118,8 @@ html { scrollbar-gutter: stable; }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-@keyframes header-selection-enter {
-  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(.94); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-
 @media (max-width: 1080px) and (prefers-reduced-motion: no-preference) {
   .site-menu-portal .main-nav.is-open {
     animation: mobile-menu-enter 400ms ease both;
   }
-  .header-selection { animation: header-selection-enter 220ms ease backwards; }
 }
